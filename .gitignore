@@ -1,2 +1,6 @@
 # Rapor öğrenci numaraları içeriyor; depoya eklenmez.
 *.pdf
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
