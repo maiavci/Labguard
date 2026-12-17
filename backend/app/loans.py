@@ -15,11 +15,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import (AccountFreeze, Equipment, Loan, Operation, SensorReading, User,
+from .models import (AccountFreeze, Equipment, Loan, LoanClosure, Operation, SensorReading, User,
                      VerificationAlert, utcnow)
 from .notifications import notify
+from .schemas import AlertOut
 
-TOLERANCE_G = 50
+MAX_TOLERANCE_G = 20
+TOLERANCE_RATIO = 0.10
 OPERATION_TIMEOUT = timedelta(minutes=5)
 READING_MAX_AGE = timedelta(seconds=60)
 OPEN_STATUSES = ("awaiting_confirm", "awaiting_door")
@@ -30,9 +32,33 @@ def latest_reading(db: Session, lab_id: int) -> SensorReading | None:
                      .order_by(SensorReading.id.desc()).limit(1))
 
 
+def alert_out(db: Session, alert: VerificationAlert) -> AlertOut:
+    out = AlertOut.model_validate(alert)
+    source = None
+    if alert.operation_id is not None:
+        source = db.get(Operation, alert.operation_id)
+    elif alert.loan_id is not None:
+        source = db.get(Loan, alert.loan_id)
+    if source is not None:
+        out.user_name = db.get(User, source.user_id).full_name
+        out.equipment_name = db.get(Equipment, source.equipment_id).name
+    return out
+
+
 def open_loan(db: Session, equipment_id: int) -> Loan | None:
     return db.scalar(select(Loan).where(Loan.equipment_id == equipment_id,
                                         Loan.returned_at.is_(None)))
+
+
+def tolerance_g(weight_g: float) -> float:
+    # Sabit tolerans, ondan hafif ekipmanı hiç alınmadan "alındı" sayardı.
+    return min(weight_g * TOLERANCE_RATIO, MAX_TOLERANCE_G)
+
+
+def lost_equipment_ids(db: Session, lab_id: int) -> set[int]:
+    return set(db.scalars(
+        select(Loan.equipment_id).join(LoanClosure, LoanClosure.loan_id == Loan.id)
+        .where(Loan.lab_id == lab_id, LoanClosure.lost.is_(True), LoanClosure.found_at.is_(None))))
 
 
 def expire_stale(db: Session, lab_id: int) -> None:
@@ -67,6 +93,9 @@ def start_operation(db: Session, lab_id: int, card_uid: str, rfid_tag: str) -> O
                                              Equipment.rfid_tag == rfid_tag))
     if item is None:
         raise HTTPException(404, "Ekipman etiketi tanınmıyor")
+
+    if item.id in lost_equipment_ids(db, lab_id):
+        raise HTTPException(409, "Ekipman kayıp olarak işaretli")
 
     loan = open_loan(db, item.id)
     if loan is not None and loan.user_id != user.id:
@@ -109,6 +138,8 @@ def apply_stock(db: Session, op: Operation) -> Loan:
     if op.kind == "borrow":
         if loan is not None:
             raise HTTPException(409, "Ekipman zaten ödünçte")
+        if op.equipment_id in lost_equipment_ids(db, op.lab_id):
+            raise HTTPException(409, "Ekipman kayıp olarak işaretli")
         loan = Loan(lab_id=op.lab_id, user_id=op.user_id, equipment_id=op.equipment_id,
                     taken_at=happened_at)
         db.add(loan)
@@ -138,7 +169,7 @@ def door_closed(db: Session, lab_id: int, weight_g: float, baseline_g: float | N
     op = db.scalar(select(Operation).where(Operation.lab_id == lab_id,
                                            Operation.status == "awaiting_door"))
     if op is None:
-        if baseline_g is not None and abs(weight_g - baseline_g) > TOLERANCE_G:
+        if baseline_g is not None and abs(weight_g - baseline_g) > MAX_TOLERANCE_G:
             db.add(VerificationAlert(lab_id=lab_id, expected_change_g=0,
                                      measured_change_g=weight_g - baseline_g))
         return
@@ -147,7 +178,7 @@ def door_closed(db: Session, lab_id: int, weight_g: float, baseline_g: float | N
     measured = weight_g - op.weight_before_g
     op.finished_at = utcnow()
 
-    if abs(measured - expected) <= TOLERANCE_G:
+    if abs(measured - expected) <= tolerance_g(item.weight_g):
         apply_stock(db, op)
         op.status = "completed"
         return

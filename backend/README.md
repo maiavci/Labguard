@@ -71,7 +71,9 @@ Kapak açıldı/kapandı, ağırlık alarmı (eşik ilk aşıldığında) ve dar
 | GET | /api/auth/me | oturum |
 | POST | /api/auth/logout | oturum |
 | GET, POST | /api/admin/users | yönetici |
-| PATCH | /api/admin/users/{id} | yönetici (`full_name`, `card_uid`) |
+| PATCH | /api/admin/users/{id} | yönetici (`full_name`, `card_uid`, `role`; kendi yetkisi hariç) |
+| DELETE | /api/admin/users/{id} | yönetici (kendisi hariç; geçmişi olan hesap silinmez, `409`) |
+| GET | /api/admin/logins?limit=100 | yönetici (giriş/çıkış kayıtları, yeniden eskiye) |
 | GET, POST | /api/admin/equipment | yönetici |
 | PATCH | /api/admin/equipment/{id} | yönetici |
 
@@ -85,7 +87,10 @@ Aynı adresten bir hesaba 15 dakikada 5 hatalı deneme yapılırsa `429` döner.
 | POST | /api/admin/users/{id}/password `{password}` | yönetici (unutulan parola) |
 | POST | /api/admin/users/{id}/deactivate, /activate | yönetici (hesap kapatma / açma) |
 
-Kapatılan hesap silinmez, geçmişi korunur; giriş yapamaz ve kartı kabul edilmez.
+Giriş/çıkış kayıtlarına başarılı girişler ve `/api/auth/logout` yazılır; süresi dolan ya da
+hesap kapatma / parola değişikliğiyle düşen oturumlar çıkış sayılmaz.
+
+Ödünç, işlem, ihlal gibi kaydı olmayan hesap silinebilir. Kapatılan hesap silinmez, geçmişi korunur; giriş yapamaz ve kartı kabul edilmez.
 İade etmediği ekipman olan ya da yöneticinin kendi hesabı kapatılamaz.
 
 ## İzleme uçları (frontend için)
@@ -130,7 +135,7 @@ Frontend `http://localhost:5173` dışında bir adresten çalışacaksa `CORS_OR
    `{"card_uid": "04A1B2C3", "rfid_tag": "E2001122"}` -> `{"id": 7, "kind": "borrow"}`.
    Numaralar, yöneticinin kaydettiğiyle aynı biçimde (ayraçsız ya da ayraçlı) yazılmalıdır.
 2. Kullanıcı onaylar: `POST /api/operations/7/confirm` (kapak kapalı olmalı).
-3. Kapak açılıp kapanınca ağırlık farkı ekipman ağırlığıyla ±50 g içinde karşılaştırılır.
+3. Kapak açılıp kapanınca ağırlık farkı ekipman ağırlığıyla karşılaştırılır (tolerans: ağırlığın %10'u, en fazla 20 g).
    Tutarsa stok güncellenir; tutmazsa stok değişmez ve uyarı açılır.
 
 | Metot | Yol | Kim |
@@ -145,9 +150,18 @@ bir göndermeli (60 saniyeden eski ölçümle onay verilmez). Kapak kapandıktan
 oturmasını (1-2 sn) bekleyip `door_open: false` göndermeli.
 
 Sınırlar: her seferinde tek ekipman; onaylanmayan ya da kapak açılmayan işlem 5 dakikada düşer.
-**Kayıt dışı değişiklik:** onaylı işlem yokken kapak açılıp kapanır ve ağırlık 50 g'dan fazla
+**Kayıt dışı değişiklik:** onaylı işlem yokken kapak açılıp kapanır ve ağırlık 20 g'dan fazla
 değişirse `operation_id` değeri `null` olan bir uyarı açılır (yöneticinin dolaba ekipman
 yerleştirmesi de buna dahildir). Bu uyarı yalnızca `apply_stock: false` ile kapatılır.
+
+### Elle iade ve kayıp ekipman
+
+| Metot | Yol | Kim |
+|---|---|---|
+| POST | /api/admin/loans/{id}/close `{"reason": "...", "lost": false}` | yönetici (elden iade: `false`, kayıp: `true`) |
+| POST | /api/admin/equipment/{id}/found | yönetici (kayıp ekipman bulundu) |
+
+Kayıp ekipman `GET /api/equipment` yanıtında `available: false, lost: true` görünür ve ödünç verilemez.
 
 ## Bildirimler
 

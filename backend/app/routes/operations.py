@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..loans import apply_stock, confirm_operation, expire_stale, latest_reading
+from ..loans import alert_out, apply_stock, confirm_operation, expire_stale, latest_reading
 from ..models import Equipment, Operation, User, VerificationAlert, utcnow
 from ..schemas import AlertOut, AlertResolve, OperationOut
 from ..security import current_user, require_admin
@@ -65,8 +65,9 @@ def cancel(operation_id: int, user: User = Depends(current_user), db: Session = 
 
 @router.get("/admin/alerts", response_model=list[AlertOut])
 def alerts(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return db.scalars(select(VerificationAlert).where(VerificationAlert.lab_id == admin.lab_id)
-                      .order_by(VerificationAlert.id.desc()).limit(100)).all()
+    rows = db.scalars(select(VerificationAlert).where(VerificationAlert.lab_id == admin.lab_id)
+                      .order_by(VerificationAlert.id.desc()).limit(100))
+    return [alert_out(db, alert) for alert in rows]
 
 
 @router.post("/admin/alerts/{alert_id}/resolve", response_model=AlertOut)
@@ -84,4 +85,4 @@ def resolve(alert_id: int, data: AlertResolve, admin: User = Depends(require_adm
         alert.loan_id = apply_stock(db, db.get(Operation, alert.operation_id)).id
     alert.resolved_at, alert.resolved_by = utcnow(), admin.id
     db.commit()
-    return alert
+    return alert_out(db, alert)

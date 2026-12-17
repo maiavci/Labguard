@@ -10,6 +10,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal, get_db
+from ..loans import alert_out, lost_equipment_ids
 from ..models import (Equipment, Event, Loan, SensorReading, User, UserSession,
                       VerificationAlert, utcnow)
 from ..schemas import AlertOut, EquipmentStatus, EventOut, LoanOut, ReadingOut
@@ -53,9 +54,10 @@ def search_equipment(q: str = "", user: User = Depends(current_user), db: Sessio
     ).all()
     # Süzme Python'da: SQLite'ın lower() işlevi Türkçe harfleri dönüştürmez.
     needle = _fold(q)
+    lost = lost_equipment_ids(db, user.lab_id)
     return [
-        EquipmentStatus(id=item.id, name=item.name, location=item.location,
-                        weight_g=item.weight_g, available=loan_id is None)
+        EquipmentStatus(id=item.id, name=item.name, location=item.location, weight_g=item.weight_g,
+                        available=loan_id is None and item.id not in lost, lost=item.id in lost)
         for item, loan_id in rows if needle in _fold(item.name)
     ]
 
@@ -109,7 +111,8 @@ def collect_updates(token_hash: str, cursor: dict) -> list[tuple[str, str]] | No
                               .order_by(model.id).limit(100))
             for row in rows:
                 cursor[name] = row.id
-                updates.append((name, json.dumps(schema.model_validate(row).model_dump(mode="json"))))
+                out = alert_out(db, row) if name == "alert" else schema.model_validate(row)
+                updates.append((name, json.dumps(out.model_dump(mode="json"))))
         return updates
 
 

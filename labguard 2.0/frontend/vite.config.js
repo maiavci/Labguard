@@ -9,7 +9,8 @@ export default defineConfig({
     port: 3131,
     strictPort: true,
     proxy: {
-      "/api": "http://localhost:8000",
+      // xfwd: backend gerçek istemci IP'sini görsün; yoksa giriş kilidi herkesi etkiler.
+      "/api": { target: "http://localhost:8000", xfwd: true },
     },
   },
 });
