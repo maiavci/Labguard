@@ -103,6 +103,27 @@ class Loan(Base):
     returned_at: Mapped[datetime | None]
 
 
+class LoanClosure(Base):
+    """Yöneticinin cihaz olmadan elle kapattığı ödünç.
+
+    lost doğru ve found_at boşsa ekipman kayıptır, ödünç verilemez.
+    """
+
+    __tablename__ = "loan_closures"
+    __table_args__ = (
+        _same_lab("loan_id", "loans"),
+        _same_lab("closed_by", "users"),
+    )
+
+    loan_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id"), index=True)
+    closed_by: Mapped[int]
+    reason: Mapped[str]
+    lost: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    found_at: Mapped[datetime | None]
+
+
 class SensorReading(Base):
     __tablename__ = "sensor_readings"
     __table_args__ = (Index("readings_by_lab", "lab_id", "id"),)
@@ -196,6 +217,21 @@ class UserSession(Base):
     lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id"))
     user_id: Mapped[int]
     expires_at: Mapped[datetime]
+
+
+class LoginEvent(Base):
+    """Giriş/çıkış kaydı. Kullanıcıya bağlanmaz, ad ve e-posta o anki haliyle
+    saklanır: hesap silinse de kayıt kalır."""
+
+    __tablename__ = "login_events"
+    __table_args__ = (CheckConstraint("type IN ('login', 'logout')"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id"), index=True)
+    type: Mapped[str]
+    user_name: Mapped[str]
+    email: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class Operation(Base):

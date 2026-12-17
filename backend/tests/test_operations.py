@@ -110,3 +110,69 @@ def test_one_at_a_time_and_timeout(client, lab):
         db.commit()
     assert client.get("/api/operations", headers=student).json()[0]["status"] == "expired"
     assert client.post(f"/api/operations/{second['id']}/confirm", headers=other).status_code == 200
+
+
+@pytest.mark.parametrize("weight, after, expected", [
+    (30, 1000, "mismatch"),   # hiçbir şey alınmadı
+    (30, 970, "completed"),
+    (30, 960, "mismatch"),    # %10 dışında
+    (350, 631, "completed"),  # 19 g sapma
+    (350, 625, "mismatch"),   # 25 g sapma: üst sınır 20 g
+])
+def test_tolerance_scales_with_weight(client, lab, weight, after, expected):
+    _, student, _ = lab
+    with SessionLocal() as db:
+        db.get(Equipment, 1).weight_g = weight
+        db.commit()
+    assert run(client, student, 1000, after)["status"] == expected
+
+
+def test_alert_names_person_and_equipment(client, lab):
+    admin, student, _ = lab
+    run(client, student, 1000, 1000)
+    [alert] = client.get("/api/admin/alerts", headers=admin).json()
+    assert (alert["user_name"], alert["equipment_name"]) == ("K2", "Multimetre")
+
+
+def close(client, headers, lost):
+    return client.post(f"/api/admin/loans/{loans()[0].id}/close",
+                       json={"reason": "deneme", "lost": lost}, headers=headers)
+
+
+def test_admin_closes_loan_by_hand(client, lab):
+    admin, student, _ = lab
+    run(client, student, 1000, 650)
+    assert close(client, student, False).status_code == 403
+    assert close(client, admin, False).status_code == 204
+    assert loans()[0].returned_at is not None
+    assert close(client, admin, False).status_code == 409
+    [item] = client.get("/api/equipment", headers=student).json()
+    assert (item["available"], item["lost"]) == (True, False)
+
+
+def test_lost_equipment_until_found(client, lab):
+    admin, student, _ = lab
+    run(client, student, 1000, 650)
+    found = "/api/admin/equipment/1/found"
+    assert client.post(found, headers=admin).status_code == 409
+    assert close(client, admin, True).status_code == 204
+    [item] = client.get("/api/equipment", headers=student).json()
+    assert (item["available"], item["lost"]) == (False, True)
+    assert scan(client).status_code == 409
+
+    assert client.post(found, headers=student).status_code == 403
+    assert client.post(found, headers=admin).status_code == 204
+    assert scan(client).json()["kind"] == "borrow"
+
+
+def test_closing_loan_respects_running_operations(client, lab):
+    admin, student, _ = lab
+    run(client, student, 1000, 650)
+    sensor(client, 650)
+    op = scan(client).json()
+    client.post(f"/api/operations/{op['id']}/confirm", headers=student)
+    assert close(client, admin, False).status_code == 409
+    client.post(f"/api/operations/{op['id']}/cancel", headers=student)
+    scan(client)
+    assert close(client, admin, False).status_code == 204
+    assert client.get("/api/operations", headers=student).json()[0]["status"] == "cancelled"

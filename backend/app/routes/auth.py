@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from .. import rate_limit
 from ..database import get_db
-from ..models import User, UserSession, utcnow
+from ..models import LoginEvent, User, UserSession, utcnow
 from ..schemas import LoginIn, LoginOut, PasswordChange, UserOut
 from ..security import create_session, current_session, current_user, hash_password, verify_password
 
@@ -12,6 +12,10 @@ router = APIRouter(prefix="/api/auth", tags=["giriş"])
 
 # Kayıtlı olmayan e-postada da aynı süre harcansın diye.
 _DUMMY_HASH = hash_password("kullanici-yok")
+
+
+def _record(db: Session, user: User, kind: str) -> None:
+    db.add(LoginEvent(lab_id=user.lab_id, type=kind, user_name=user.full_name, email=user.email))
 
 
 @router.post("/login", response_model=LoginOut)
@@ -26,6 +30,7 @@ def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(401, "E-posta veya parola hatalı")
     rate_limit.clear(attempt)
     db.execute(delete(UserSession).where(UserSession.expires_at <= utcnow()))
+    _record(db, user, "login")
     return LoginOut(token=create_session(db, user), user=UserOut.model_validate(user))
 
 
@@ -36,6 +41,7 @@ def me(user: User = Depends(current_user)):
 
 @router.post("/logout", status_code=204)
 def logout(session: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    _record(db, db.get(User, session.user_id), "logout")
     db.delete(session)
     db.commit()
     return Response(status_code=204)

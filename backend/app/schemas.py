@@ -37,6 +37,7 @@ class UserCreate(Input):
 class UserUpdate(Input):
     # None varsayılanı "gönderilmedi" demektir; yalnızca card_uid açıkça null yapılabilir.
     full_name: Name = None
+    role: Role = None
     card_uid: Uid | None = None
 
 
@@ -52,6 +53,14 @@ class UserOut(Output):
 class LoginOut(BaseModel):
     token: str
     user: UserOut
+
+
+class LoginEventOut(Output):
+    id: int
+    type: str
+    user_name: str
+    email: str
+    created_at: "UtcDatetime"
 
 
 class EquipmentCreate(Input):
@@ -80,6 +89,9 @@ class EquipmentOut(Output):
 UtcDatetime = Annotated[datetime, AfterValidator(lambda d: d.replace(tzinfo=timezone.utc))]
 
 
+LoginEventOut.model_rebuild()
+
+
 class ReadingOut(Output):
     weight_g: float
     distance_mm: float | None
@@ -102,6 +114,7 @@ class EquipmentStatus(BaseModel):
     location: str
     weight_g: float
     available: bool
+    lost: bool
 
 
 class LoanOut(BaseModel):
@@ -139,6 +152,9 @@ class AlertOut(Output):
     measured_change_g: float
     created_at: UtcDatetime
     resolved_at: UtcDatetime | None
+    # Kayıt dışı değişiklikte kişi ve ekipman bilinmez.
+    user_name: str | None = None
+    equipment_name: str | None = None
 
 
 class AlertResolve(Input):
@@ -185,6 +201,11 @@ class FreezeOut(Output):
     lifted_at: UtcDatetime | None
     lifted_by: int | None
     lift_reason: str | None
+
+
+class LoanClose(Input):
+    reason: Reason
+    lost: StrictBool
 
 
 class AccountOut(BaseModel):

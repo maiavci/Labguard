@@ -1,14 +1,16 @@
 """Yönetici işlemleri. Her sorgu yöneticinin kendi laboratuvarıyla sınırlıdır."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Equipment, Loan, Operation, User, UserSession, utcnow
-from ..schemas import (EquipmentCreate, EquipmentOut, EquipmentUpdate, UserCreate, UserOut,
-                       UserUpdate, PasswordReset)
+from ..loans import OPEN_STATUSES, expire_stale
+from ..models import (Equipment, Loan, LoanClosure, LoginEvent, Operation, User, UserSession,
+                      utcnow)
+from ..schemas import (EquipmentCreate, EquipmentOut, EquipmentUpdate, LoanClose, LoginEventOut, UserCreate,
+                       UserOut, UserUpdate, PasswordReset)
 from ..security import hash_password, require_admin
 
 router = APIRouter(prefix="/api/admin", tags=["yönetici"])
@@ -52,9 +54,36 @@ def create_user(data: UserCreate, admin: User = Depends(require_admin), db: Sess
 def update_user(user_id: int, data: UserUpdate, admin: User = Depends(require_admin),
                 db: Session = Depends(get_db)):
     user = _find(db, User, user_id, admin.lab_id)
+    if user.id == admin.id and data.role not in (None, user.role):
+        raise HTTPException(403, "Kendi yetkinizi değiştiremezsiniz")
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(user, field, value)
     return _save(db, user, USER_CONFLICT)
+
+
+@router.delete("/users/{user_id}", status_code=204)
+def delete_user(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    user = _find(db, User, user_id, admin.lab_id)
+    if user.id == admin.id:
+        raise HTTPException(403, "Kendi hesabınızı silemezsiniz")
+    if db.scalar(select(Loan.id).where(Loan.user_id == user.id, Loan.returned_at.is_(None)).limit(1)):
+        raise HTTPException(409, "Kullanıcının iade etmediği ekipman var")
+    try:
+        db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+        db.delete(user)
+        db.commit()
+    except IntegrityError:
+        # Ödünç, işlem, ihlal gibi kayıtlar kullanıcıya bağlıdır; geçmiş silinmez.
+        db.rollback()
+        raise HTTPException(409, "Kullanıcının geçmiş kayıtları var, silinemez. "
+                                 "Bunun yerine hesabı kapatabilirsiniz.")
+
+
+@router.get("/logins", response_model=list[LoginEventOut])
+def list_logins(limit: int = Query(default=100, ge=1, le=500),
+                admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return db.scalars(select(LoginEvent).where(LoginEvent.lab_id == admin.lab_id)
+                      .order_by(LoginEvent.id.desc()).limit(limit)).all()
 
 
 @router.post("/users/{user_id}/password", status_code=204)
@@ -112,3 +141,41 @@ def update_equipment(equipment_id: int, data: EquipmentUpdate, admin: User = Dep
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
     return _save(db, item, EQUIPMENT_CONFLICT)
+
+
+@router.post("/loans/{loan_id}/close", status_code=204)
+def close_loan(loan_id: int, data: LoanClose, admin: User = Depends(require_admin),
+               db: Session = Depends(get_db)):
+    """Cihaz olmadan ödüncü kapatır: elden iade (lost=false) ya da kayıp (lost=true)."""
+    loan = _find(db, Loan, loan_id, admin.lab_id)
+    if loan.returned_at is not None:
+        raise HTTPException(409, "Bu ödünç zaten kapanmış")
+    expire_stale(db, admin.lab_id)
+    for op in db.scalars(select(Operation).where(Operation.equipment_id == loan.equipment_id,
+                                                 Operation.status.in_(OPEN_STATUSES))):
+        if op.status == "awaiting_door":
+            raise HTTPException(409, "Bu ekipman için dolapta süren bir işlem var")
+        op.status, op.finished_at = "cancelled", utcnow()
+    loan.returned_at = utcnow()
+    db.add(LoanClosure(loan_id=loan.id, lab_id=admin.lab_id, closed_by=admin.id,
+                       **data.model_dump()))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Bu ödünç zaten kapanmış")
+
+
+@router.post("/equipment/{equipment_id}/found", status_code=204)
+def mark_found(equipment_id: int, admin: User = Depends(require_admin),
+               db: Session = Depends(get_db)):
+    item = _find(db, Equipment, equipment_id, admin.lab_id)
+    closures = db.scalars(
+        select(LoanClosure).join(Loan, Loan.id == LoanClosure.loan_id)
+        .where(Loan.equipment_id == item.id, LoanClosure.lost.is_(True),
+               LoanClosure.found_at.is_(None))).all()
+    if not closures:
+        raise HTTPException(409, "Ekipman kayıp olarak işaretli değil")
+    for closure in closures:
+        closure.found_at = utcnow()
+    db.commit()
