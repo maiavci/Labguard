@@ -1,0 +1,169 @@
+LABGUARD - BACKEND İÇİN GEREKEN BİLGİLER
+Hazırlayan: Muhammed Ali Avcı (backend ve veritabanı)
+
+Backend'in ilk sürümü hazır. Donanım, RFID ve arayüz ile birleştirebilmek için
+aşağıdaki bilgilere ihtiyaç var. Cevaplar "Cevap:" satırlarına yazılabilir.
+
+
+============================================================
+1. DONANIM VE GÖMÜLÜ SİSTEMLER  (Muhammed Burak Çiftçi)
+============================================================
+
+1.1  RFID bağlantısı
+     İki RC522 okuyucunun aynı ESP32'ye bağlı olup olmadığı.
+     Cevap:
+
+1.2  Load cell hassasiyeti
+     Aynı yükle yapılan ölçümler arasındaki en büyük fark (gram).
+     Backend şu an 50 g sapmayı kabul ediyor.
+     Cevap:
+
+1.3  Ekipman ağırlıkları
+     Dolaba konacak ekipmanların listesi ve gram olarak ağırlıkları.
+     50 g'dan hafif ekipman ağırlıkla doğrulanamaz.
+     Cevap:
+
+1.4  Mesafe sensörü (VL53L0X)
+     Hangi ölçüm değerinin "nesne var" ya da "nesne yok" anlamına geldiği.
+     Bu veri şu an kaydediliyor ama doğrulamada kullanılmıyor.
+     Cevap:
+
+1.5  Ağırlık alarmı
+     Alarm, toplam ağırlık 2000 g ve üzerindeyken veriliyor. Dolap normalde
+     bu ağırlığı aşacaksa buzzer sürekli çalar. Beklenen davranış nedir?
+     Cevap:
+
+1.6  Darbe algılama (MPU6050)
+     Hangi değerin darbe sayılacağı. Karar ESP32'de veriliyor, sunucuya
+     yalnızca "darbe var / yok" bilgisi geliyor.
+     Cevap:
+
+
+============================================================
+2. RFID, ERİŞİM VE GÜVENLİK  (Ali Dağ)
+============================================================
+
+2.1  Kart ve etiket numarası biçimi
+     Örneğin 04A1B2C3 mü, 04:A1:B2:C3 mü? Sisteme kaydedilen numara ile
+     ESP32'nin gönderdiği birebir aynı olmalı.
+     Cevap:
+
+2.2  Numara listesi
+     Hangi kartın hangi kullanıcıya, hangi etiketin hangi ekipmana ait olduğu.
+     Cevap:
+
+2.3  Şifreli bağlantı (HTTPS)
+     Şu an veriler ağda şifresiz gidiyor. Projede HTTPS gerekli mi?
+     Cevap:
+
+2.4  Mevcut güvenlik çalışması
+     Bu konuda ayrıca yazılmış bir kod ya da tasarım olup olmadığı.
+     Cevap:
+
+
+============================================================
+3. ARAYÜZ VE SİSTEM TESTLERİ  (Mehmet Süha Sönmez)
+============================================================
+
+3.1  Arayüzün çalışacağı adres
+     Sunucunun izin vermesi için gerekli. Varsayılan: http://localhost:5173
+     Cevap: http://localhost:3131
+
+3.2  Kullanılacak teknoloji
+     Web mi, masaüstü uygulaması mı? Hangi kütüphane?
+     Cevap: Web arayüzü. (Kütüphane henüz belli değil.)
+
+3.3  Ek veri ihtiyacı
+     Ekranlarda gösterilmek istenip backend'de bulunmayan bilgiler.
+     Cevap: Ekranlarda gösterilecekler: sensörler, sensörden gelen veriler,
+            giriş yapanın rolü (yönetici / kullanıcı), girişte kullanıcı adı
+            ve şifre. Sensör verileri ve rol backend'de var. Giriş şu an
+            e-posta ile yapılıyor; ayrı bir kullanıcı adı alanı yok.
+            Eksik olanların hepsi eklendi (17 Aralık): giriş/çıkış
+            kayıtları, kullanıcı silme ve yetki değiştirme, elden iade ve
+            kayıp, bulundu, uyarılarda kişi ve ekipman adı, ödünç listesinde
+            user_id ve lost. Kullanılan uçlar: frontend/README.md
+
+
+============================================================
+4. ORTAK KARARLAR  (tüm ekip)
+============================================================
+
+4.1  Geç iade otomatik ihlal sayılsın mı?
+     Şu an ihlali yönetici elle kaydediyor.
+     Cevap:
+
+4.2  İhlal kuralları
+     Şu an: bir ödünç için en fazla bir ihlal; her 3 ihlalde 10 gün dondurma.
+     Cevap:
+
+4.3  Kaybolan ya da geri getirilmeyen ekipman
+     Ödünç kaydı nasıl kapatılacak? Şu an kapatılamıyor ve kullanıcının
+     hesabı da bu yüzden kapatılamıyor.
+     Cevap:
+
+4.4  Bildirimler
+     Yalnızca uygulama içinde mi kalacak, e-posta da gerekli mi?
+     Cevap:
+
+4.5  Birden fazla ekipman
+     Şu an her seferinde tek ekipman alınıp iade edilebiliyor. Yeterli mi?
+     Cevap:
+
+4.6  Dolap sayısı
+     Her laboratuvarda tek dolap olduğu varsayıldı. Birden fazla olacak mı?
+     Cevap:
+
+4.7  Sunum ortamı
+     Sunucu kimin bilgisayarında ve hangi ağda çalışacak?
+     Cevap:
+
+4.8  Kod paylaşımı
+     Öneri: GitHub'da ortak depo.
+     Cevap:
+
+
+============================================================
+EK A - ESP32 İÇİN BAĞLANTI BİLGİLERİ
+============================================================
+
+Adres    : http://<sunucu bilgisayarının IP adresi>:8000
+           (localhost yazılmaz; ESP32 ve bilgisayar aynı Wi-Fi'de olmalı)
+Başlık   : X-Device-Key: <cihaz anahtarı>
+           Content-Type: application/json
+
+Sensör verisi: POST /api/sensor
+  {"weight_g": 950, "distance_mm": 120, "door_open": false, "impact": false}
+
+  - Kapak her değiştiğinde ve en geç 30 saniyede bir gönderilir.
+  - Kapak kapandıktan sonra ağırlığın oturması için 1-2 saniye beklenir.
+  - Yanıt "buzzer": true ise buzzer çalınır.
+
+Kart ve etiket okutma: POST /api/rfid
+  {"card_uid": "04A1B2C3", "rfid_tag": "E2001122"}
+
+  201  okutma alındı, kullanıcının onayı bekleniyor
+  403  hesap kapalı ya da dondurulmuş
+  404  kart ya da etiket tanınmıyor
+  409  ekipman başkasında ya da süren bir işlem var
+
+
+============================================================
+EK B - ARAYÜZ İÇİN BİLGİLER
+============================================================
+
+Uçların listesi ve canlı veri örneği : backend/README.md
+Donanım olmadan deneme               : backend/scripts/simulate_esp32.py
+
+Backend'in desteklediği ekranlar:
+  Kullanıcı
+    - Giriş ve parola değiştirme
+    - Anlık durum (ağırlık, mesafe, kapak)
+    - Ekipman arama (konum, müsait mi)
+    - Bekleyen işlemi onaylama ya da iptal (onay olmadan ödünç alınamaz)
+    - Ödünç geçmişi, bildirimler, ihlal ve dondurma durumu
+  Yönetici
+    - Kullanıcı ekleme, hesap kapatma ve açma, parola sıfırlama
+    - Ekipman ekleme ve düzenleme
+    - Doğrulama uyarıları ve olay kayıtları
+    - İhlal kaydı ve dondurmayı erken açma
