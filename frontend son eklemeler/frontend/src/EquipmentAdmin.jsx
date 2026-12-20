@@ -104,7 +104,7 @@ export default function EquipmentAdmin({ onExpired, onSaved }) {
         </p>
       )}
       <p className="muted small">
-        RFID etiketi, ESP32'nin gönderdiği numarayla aynı biçimde yazılmalı (ayraçlı ya da ayraçsız).
+        RFID etiketini ESP32 seri monitöründeki gibi iki nokta ile girin. Örnek AA:BB:CC:DD.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
