@@ -10,7 +10,8 @@ export default defineConfig({
     port: 3131,
     strictPort: true,
     proxy: {
-      "/api": process.env.BACKEND_URL || "http://localhost:8000",
+      // xfwd: backend gerçek istemci IP'sini görsün; yoksa giriş kilidi herkesi etkiler.
+      "/api": { target: process.env.BACKEND_URL || "http://localhost:8000", xfwd: true },
     },
   },
 });

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..database import SessionLocal, get_db
 from ..loans import alert_out, lost_equipment_ids
-from ..models import (Equipment, Event, Loan, SensorReading, User, UserSession,
+from ..models import (Equipment, Event, Loan, LoanClosure, SensorReading, User, UserSession,
                       VerificationAlert, utcnow)
 from ..schemas import AlertOut, EquipmentStatus, EventOut, LoanOut, ReadingOut
 from ..security import current_session, current_user, require_admin
@@ -70,9 +70,10 @@ def _fold(text: str) -> str:
 def loans(limit: int = Limit, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Stok geçmişi. Yönetici laboratuvarın tümünü, kullanıcı yalnızca kendisininkini görür."""
     query = (
-        select(Loan, Equipment.name, User.full_name)
+        select(Loan, Equipment.name, User.full_name, LoanClosure.lost)
         .join(Equipment, Equipment.id == Loan.equipment_id)
         .join(User, User.id == Loan.user_id)
+        .outerjoin(LoanClosure, LoanClosure.loan_id == Loan.id)
         .where(Loan.lab_id == user.lab_id)
         .order_by(Loan.id.desc())
         .limit(limit)
@@ -80,9 +81,10 @@ def loans(limit: int = Limit, user: User = Depends(current_user), db: Session = 
     if user.role != "admin":
         query = query.where(Loan.user_id == user.id)
     return [
-        LoanOut(id=loan.id, equipment_name=equipment_name, user_name=user_name,
-                taken_at=loan.taken_at, due_at=loan.due_at, returned_at=loan.returned_at)
-        for loan, equipment_name, user_name in db.execute(query)
+        LoanOut(id=loan.id, user_id=loan.user_id, equipment_name=equipment_name,
+                user_name=user_name, taken_at=loan.taken_at, due_at=loan.due_at,
+                returned_at=loan.returned_at, lost=bool(lost))
+        for loan, equipment_name, user_name, lost in db.execute(query)
     ]
 
 

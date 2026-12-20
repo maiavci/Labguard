@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "./api.js";
 
 const EMPTY_FORM = { name: "", rfid_tag: "", weight_g: "", location: "" };
-// Backend ağırlık farkını ±50 g toleransla karşılaştırır (loans.py, TOLERANCE_G).
-const TOLERANCE_G = 50;
+// Bundan küçük değişiklikler kayıt dışı sayılmaz (backend loans.py, MAX_TOLERANCE_G).
+const TOLERANCE_G = 20;
 
 // Yönetici için ekipman ekleme ve düzenleme. Kaydedince onSaved çağrılır.
 export default function EquipmentAdmin({ onExpired, onSaved }) {
@@ -100,7 +100,7 @@ export default function EquipmentAdmin({ onExpired, onSaved }) {
       </form>
       {light && (
         <p className="muted small">
-          {TOLERANCE_G} g ve daha hafif ekipmanın alınıp konduğu ağırlıktan doğrulanamaz.
+          {TOLERANCE_G} g ve daha hafif ekipman etiket okutulmadan alınırsa ağırlıktan fark edilmez.
         </p>
       )}
       <p className="muted small">

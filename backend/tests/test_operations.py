@@ -189,6 +189,8 @@ def test_lost_equipment_until_found(client, lab):
     found = "/api/admin/equipment/1/found"
     assert client.post(found, headers=admin).status_code == 409
     assert close(client, admin, True).status_code == 204
+    [row] = client.get("/api/loans", headers=student).json()
+    assert (row["user_id"], row["lost"]) == (2, True)
     [item] = client.get("/api/equipment", headers=student).json()
     assert (item["available"], item["lost"]) == (False, True)
     sensor(client, 650)
