@@ -250,6 +250,6 @@ void loop() {
   bool due = sendPending ? millis() - lastAttempt > 3000 : millis() - lastSend > HEARTBEAT_MS;
   if (due) sendPending = !sendReading();
 
-  if (alarmOn) beep(1, 80);  // toplam ağırlık 2000 g üzerinde
+  if (alarmOn) beep(1, 80);  // toplam ağırlık 2000 g veya üzerindeyse
   delay(20);
 }
