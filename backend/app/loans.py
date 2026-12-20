@@ -11,6 +11,8 @@ Buradaki işlevler commit etmez; çağıran eder.
 """
 
 from datetime import timedelta
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -22,7 +24,11 @@ from .notifications import notify
 from .schemas import AlertOut
 
 MAX_TOLERANCE_G = 20
-TOLERANCE_RATIO = 0.10
+# Uvicorn backend/ içinden başlatıldığında da aynı doğrulayıcıyı kullan.
+_spec = spec_from_file_location("labguard_weight_validation",
+    Path(__file__).resolve().parents[2] / "security" / "auth" / "weight_validation.py")
+_weight = module_from_spec(_spec)
+_spec.loader.exec_module(_weight)
 OPERATION_TIMEOUT = timedelta(minutes=5)
 READING_MAX_AGE = timedelta(seconds=60)
 OPEN_STATUSES = ("awaiting_confirm", "awaiting_door")
@@ -51,11 +57,6 @@ def alert_out(db: Session, alert: VerificationAlert) -> AlertOut:
 def open_loan(db: Session, equipment_id: int) -> Loan | None:
     return db.scalar(select(Loan).where(Loan.equipment_id == equipment_id,
                                         Loan.returned_at.is_(None)))
-
-
-def tolerance_g(weight_g: float) -> float:
-    # Sabit tolerans, ondan hafif ekipmanı hiç alınmadan "alındı" sayardı.
-    return min(weight_g * TOLERANCE_RATIO, MAX_TOLERANCE_G)
 
 
 def lost_equipment_ids(db: Session, lab_id: int) -> set[int]:
@@ -207,7 +208,10 @@ def door_closed(db: Session, lab_id: int, weight_g: float, baseline_g: float | N
     measured = weight_g - op.weight_before_g
     op.finished_at = utcnow()
 
-    if abs(measured - expected) <= tolerance_g(item.weight_g):
+    # API kararsız okumaları reddeder.
+    result = _weight.validate_weight(op.kind.upper(), item.weight_g, op.weight_before_g,
+                                     weight_g, stable=True)
+    if result == "WEIGHT_VERIFIED":
         apply_stock(db, op)
         op.status = "completed"
         return
