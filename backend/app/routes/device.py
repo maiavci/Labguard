@@ -51,13 +51,13 @@ def post_sensor(data: SensorIn, lab: Lab = Depends(device_lab), db: Session = De
         .order_by(SensorReading.id.desc())
         .limit(1)
     )
-    alarm = data.weight_g >= WEIGHT_ALARM_G
+    alarm = data.weight_g > WEIGHT_ALARM_G
 
     # Olaylar yalnızca durum değiştiğinde üretilir, her ölçümde değil.
     types = []
     if previous is not None and previous.door_open != data.door_open:
         types.append("door_opened" if data.door_open else "door_closed")
-    if alarm and (previous is None or previous.weight_g < WEIGHT_ALARM_G):
+    if alarm and (previous is None or previous.weight_g <= WEIGHT_ALARM_G):
         types.append("weight_alarm")
     if data.impact:
         types.append("impact")
