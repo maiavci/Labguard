@@ -211,3 +211,17 @@ def test_closing_loan_respects_running_operations(client, lab):
     assert close(client, admin, False).status_code == 409
     client.post(f"/api/operations/{op['id']}/cancel", headers=student)
     assert close(client, admin, False).status_code == 204
+
+
+def test_invalid_close_does_not_commit_stock(client, lab):
+    sensor(client, 350)
+    assert card(client).status_code == 201
+    sensor(client, 350, door=True)
+    assert tag(client).status_code == 201
+    for bad in ({"weight_g": -1}, {"weight_g": 0, "stable": False}):
+        res = client.post("/api/sensor", json=dict(door_open=False, **bad),
+                          headers={"X-Device-Key": "key1"})
+        assert res.status_code == 422
+        assert loans() == []
+    sensor(client, 0)
+    assert len(loans()) == 1
