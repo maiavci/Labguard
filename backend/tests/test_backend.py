@@ -24,8 +24,12 @@ def test_bad_data_is_rejected(client):
 
 def test_events_only_on_change(client):
     assert send(client, weight_g=500, door_open=False).json() == {"buzzer": False}
-    assert send(client, weight_g=2000, door_open=True).json() == {"buzzer": True}
-    send(client, weight_g=2100, door_open=True)
+    assert send(client, weight_g=2000, door_open=True).json() == {"buzzer": False}
+    with SessionLocal() as db:
+        assert "weight_alarm" not in list(db.scalars(select(Event.type)))
+    assert send(client, weight_g=2001, door_open=True).json() == {"buzzer": True}
+    assert send(client, weight_g=2100, door_open=True).json() == {"buzzer": True}
+    assert send(client, weight_g=2000, door_open=True).json() == {"buzzer": False}
     with SessionLocal() as db:
         types = sorted(db.scalars(select(Event.type)))
     assert types == ["door_opened", "weight_alarm"]
