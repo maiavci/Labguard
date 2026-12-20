@@ -1,0 +1,73 @@
+LABGUARD - KALAN İŞLER (20 Aralık 2026)
+
+Çalışma akışı:
+Kart okut -> kapağı aç -> cihazı al ya da koy -> etiketi okut -> kapağı kapat
+Uygulamadan onay yok.
+
+--------------------------------------------------
+1) ARKADAŞIN BİLGİSAYARINDA KURULUM
+--------------------------------------------------
+[ ] Python 3.10+ ve Node.js kurulacak
+[ ] Proje bu daldan indirilecek:
+    git clone -b backend-frontend-uclari https://github.com/maiavci/Labguard.git
+[ ] Backend (Labguard\backend klasöründe):
+    python -m venv .venv
+    .\.venv\Scripts\python -m pip install -r requirements.txt
+    .\.venv\Scripts\python -m scripts.create_lab "Elektronik Laboratuvarı"
+    .\.venv\Scripts\python -m scripts.create_admin <id> admin@ornek.com "Ad Soyad"
+    .\.venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+[ ] Frontend (Labguard\frontend son eklemeler\frontend klasöründe):
+    npm install
+    npm run dev
+[ ] Güvenlik duvarı sorarsa özel ağ için izin verilecek
+
+--------------------------------------------------
+2) CİHAZ
+--------------------------------------------------
+[ ] firmware\labguard_esp32 içinde config.example.h, config.h adıyla kopyalanacak
+[ ] config.h doldurulacak: Wi-Fi adı ve parolası (2,4 GHz), o bilgisayarın
+    IP adresi (ipconfig), create_lab komutunun verdiği cihaz anahtarı
+[ ] Arduino IDE kütüphaneleri: MFRC522, HX711 (Bogdan Necula), Adafruit_VL53L0X
+[ ] Bağlantılar (RFID dışındaki pinler öneridir):
+    RC522 ortak: SCK 18, MISO 19, MOSI 23, RST 26
+    Kart okuyucu SS 27, etiket okuyucu SS 25
+    HX711: DT 32, SCK 33
+    Reed switch: 14 ve GND
+    Buzzer (aktif): 4
+    VL53L0X ve MPU6050: SDA 21, SCL 22
+    RC522, HX711 ve I2C sensörleri 3,3 V
+[ ] Kod derlenip yüklenecek (henüz derlenmedi ve denenmedi)
+[ ] Önce yalnızca RFID okuyucular denenecek, sonra diğer sensörler tek tek
+[ ] Terazi kalibrasyonu (Seri Monitör 115200): kefe boşken "d",
+    sonra bilinen ağırlığı koyup "k 500" gibi
+[ ] Dolaba yerleştirme
+
+--------------------------------------------------
+3) DENEME
+--------------------------------------------------
+[ ] Kullanıcı, kart ve malzeme kayıtları (numaralar 04:A1:B2:C3 biçiminde)
+[ ] Gerçek cihazla alma ve iade
+[ ] Hata durumları: etiket okutmadan almak, yanlış etiket, iki malzeme birden,
+    tanınmayan kart
+[ ] Hata payı (%10, en fazla 20 g) gerçek ölçüme göre kontrol edilecek
+[ ] Web ekranları tarayıcıda tek tek denenecek
+
+--------------------------------------------------
+4) GITHUB
+--------------------------------------------------
+[ ] backend-frontend-uclari dalı main'e birleştirilecek
+[ ] backend ve frontend kopyaları teke indirilecek (takıma sorarak)
+    Güncel olanlar: "backend" ve "frontend son eklemeler\frontend"
+[ ] security\auth içindeki Python prototipleri eski akışı anlatıyor,
+    Ali Dağ ile konuşulacak
+
+--------------------------------------------------
+5) BELGELER VE SUNUM
+--------------------------------------------------
+[ ] Güncellenen slaytlar açılıp taşan yazı var mı bakılacak (4, 6, 7, 8, 9, 10, 14)
+[ ] Rapordaki "hesabından onaylar" cümlesi güncellenecek
+
+Hocaya sorulabilecekler:
+- Rapor "internetten izlenebilir" diyor, sistem şu an yalnızca yerel ağda çalışıyor.
+- Kilit yok; kutu kartsız da açılabiliyor, sistem yalnızca uyarı veriyor.
+- Mesafe sensörü ölçülüyor ama doğrulamada kullanılmıyor.
