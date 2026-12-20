@@ -54,7 +54,7 @@ macOS/Linux'ta `.\.venv\Scripts\python` yerine `.venv/bin/python` yazın.
     {"weight_g": 950, "distance_mm": 120, "door_open": false, "impact": false}
 
 `distance_mm` ve `impact` isteğe bağlıdır. Yanıt `201 {"buzzer": false}`;
-toplam ağırlık 2000 g değerini aşarsa `true`.
+toplam ağırlık 2000 g veya üzerindeyse `true`.
 
 | Durum | Kod |
 |---|---|
