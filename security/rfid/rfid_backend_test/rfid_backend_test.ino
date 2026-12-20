@@ -11,7 +11,6 @@ constexpr byte RST_PIN = 26;
 constexpr byte USER_SS = 27;
 constexpr byte EQUIPMENT_SS = 25;
 
-constexpr unsigned long PAIR_TIMEOUT = 60000;
 constexpr unsigned long REMOVE_TIMEOUT = 750;
 
 MFRC522 userReader(USER_SS, RST_PIN);
@@ -19,9 +18,6 @@ MFRC522 equipmentReader(EQUIPMENT_SS, RST_PIN);
 
 String backendUrl;
 String deviceKey;
-
-String pendingUser = "";
-unsigned long userScannedAt = 0;
 
 bool ready = false;
 
@@ -146,9 +142,10 @@ String readNewCard(
     return "";
 }
 
+// field: "card_uid" ya da "rfid_tag". Her okutma ayri gonderilir.
 void sendRFID(
-    const String &cardUID,
-    const String &equipmentUID
+    const char *field,
+    const String &uid
 ) {
     if (WiFi.status() != WL_CONNECTED) {
         Serial.println("HATA: WiFi baglantisi yok.");
@@ -177,10 +174,10 @@ void sendRFID(
         deviceKey
     );
 
-    String body = "{\"card_uid\":\"";
-    body += cardUID;
-    body += "\",\"rfid_tag\":\"";
-    body += equipmentUID;
+    String body = "{\"";
+    body += field;
+    body += "\":\"";
+    body += uid;
     body += "\"}";
 
     Serial.println("Backend'e RFID verisi gonderiliyor...");
@@ -196,8 +193,7 @@ void sendRFID(
     }
 
     if (httpCode == 201) {
-        Serial.println("Islem basariyla olusturuldu.");
-        Serial.println("Kullanici onayi bekleniyor.");
+        Serial.println("Okutma kabul edildi.");
     } else {
         Serial.println("RFID islemi basarisiz.");
     }
@@ -263,27 +259,16 @@ void loop() {
         return;
     }
 
-    if (pendingUser.length() > 0 &&
-        millis() - userScannedAt >= PAIR_TIMEOUT) {
-
-        pendingUser = "";
-
-        Serial.println("Kart eslestirme suresi doldu.");
-        Serial.println("Kullanici kartini tekrar okutunuz.");
-    }
-
     String userUID = readNewCard(
         userReader, userPresence
     );
 
     if (userUID.length() > 0) {
-        pendingUser = userUID;
-        userScannedAt = millis();
-
         Serial.print("Kullanici UID: ");
         Serial.println(userUID);
 
-        Serial.println("Ekipman etiketini okutunuz.");
+        // Kapak kapaliyken gonderilir; 201 gelince dolap acilabilir.
+        sendRFID("card_uid", userUID);
     }
 
     String equipmentUID = readNewCard(
@@ -291,25 +276,11 @@ void loop() {
     );
 
     if (equipmentUID.length() > 0) {
-
         Serial.print("Ekipman UID: ");
         Serial.println(equipmentUID);
 
-        if (pendingUser.length() == 0) {
-            Serial.println("Once kullanici kartini okutunuz.");
-        } else if (pendingUser == equipmentUID) {
-            Serial.println("Kullanici ve ekipman UID ayni olamaz.");
-            pendingUser = "";
-        } else {
-            String cardUID = pendingUser;
-
-            // Ayni cift otomatik tekrar gonderilmez.
-            pendingUser = "";
-
-            sendRFID(cardUID, equipmentUID);
-        }
-
-        Serial.println("Yeni islem icin kullanici kartini okutunuz.");
+        // Ekipman alindiktan ya da yerine konduktan sonra.
+        sendRFID("rfid_tag", equipmentUID);
     }
 
     delay(50);

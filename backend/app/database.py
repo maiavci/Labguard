@@ -40,7 +40,7 @@ def _upgrade_alerts() -> None:
     if not inspector.has_table(name):
         return
     old = {c["name"]: c for c in inspector.get_columns(name)}
-    if old.get("operation_id", {}).get("nullable"):
+    if old.get("operation_id", {}).get("nullable") and "user_id" in old:
         return
 
     table = Base.metadata.tables[name]

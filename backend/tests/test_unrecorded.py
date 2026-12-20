@@ -61,7 +61,7 @@ def test_old_alert_table_is_upgraded_without_losing_rows(client):
 
     init_db()
     columns = {c["name"]: c for c in inspect(engine).get_columns("verification_alerts")}
-    assert columns["operation_id"]["nullable"]
+    assert columns["operation_id"]["nullable"] and columns["user_id"]["nullable"]
     assert [a.id for a in alerts()] == [7]
 
 

@@ -16,8 +16,8 @@ LabGuard'ın web arayüzü. Backend'e dokunmaz, yalnızca onun API'sini kullanı
   - yalnızca yöneticiye: olaylar (kapak, darbe, ağırlık alarmı)
 
   Sayfa yenilenmeden canlı güncellenir (`/api/live`).
-- **Ödünç / iade (herkes):** kart ve ekipman etiketi okutulunca işlem ekranda çıkar; kişi
-  "Onayla" ya da "İptal" der. Onaydan sonra kapak açılıp kapanınca ağırlık kontrol edilir ve sonuç
+- **Ödünç / iade (herkes):** kart okutulup kapak açılır, ekipman alınır ya da konur ve etiketi
+  okutulur; işlem ekranda çıkar. Onay gerekmez. Kapak kapanınca ağırlık kontrol edilir ve sonuç
   listede görünür. Liste 2 saniyede bir yenilenir.
 - **Ekipman (herkes):** adla arama, konum (dolap), ağırlık ve durum: Müsait / Ödünçte / Kayıp.
   Yönetici kayıp ekipmanı "Bulundu" ile yeniden müsait yapar.

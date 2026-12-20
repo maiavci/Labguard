@@ -153,19 +153,22 @@ class Event(Base):
 class VerificationAlert(Base):
     """Ağırlık değişimi beklenenle uyuşmadığında açılır.
 
-    operation_id boşsa hiçbir onaylı işlem olmadan ağırlık değişmiştir.
+    operation_id boşsa etiket okutulmadan ağırlık değişmiştir; kart okutulduysa
+    user_id o kişiyi gösterir.
     """
 
     __tablename__ = "verification_alerts"
     __table_args__ = (
         _same_lab("operation_id", "operations"),
         _same_lab("loan_id", "loans"),
+        _same_lab("user_id", "users"),
         _same_lab("resolved_by", "users"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id"), index=True)
     operation_id: Mapped[int | None]
+    user_id: Mapped[int | None]
     # Uyuşmayan bir ödünç alma işleminde henüz ödünç kaydı yoktur.
     loan_id: Mapped[int | None]
     expected_change_g: Mapped[float]
@@ -255,11 +258,23 @@ class Operation(Base):
     user_id: Mapped[int]
     equipment_id: Mapped[int]
     kind: Mapped[str]
-    status: Mapped[str] = mapped_column(default="awaiting_confirm")
+    status: Mapped[str] = mapped_column(default="awaiting_door")
     weight_before_g: Mapped[float | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     confirmed_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+
+
+class CardSession(Base):
+    """Kartını okutan ve henüz kapağı kapatmamış kullanıcı. Tek dolap: en fazla bir kayıt."""
+
+    __tablename__ = "card_sessions"
+    __table_args__ = (_same_lab("user_id", "users"),)
+
+    lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id"), primary_key=True)
+    user_id: Mapped[int]
+    weight_g: Mapped[float]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class Notification(Base):

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Email = Annotated[str, StringConstraints(
@@ -127,13 +127,22 @@ class LoanOut(BaseModel):
 
 
 class RfidIn(Input):
-    card_uid: Uid
-    rfid_tag: Uid
+    """Bir okutma: ya kullanıcı kartı ya ekipman etiketi."""
+
+    card_uid: Uid | None = None
+    rfid_tag: Uid | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self):
+        if (self.card_uid is None) == (self.rfid_tag is None):
+            raise ValueError("card_uid ya da rfid_tag alanlarından yalnızca biri gönderilmeli")
+        return self
 
 
 class RfidOut(BaseModel):
-    id: int
-    kind: str
+    # Kart okutmasında ikisi de boştur; işlem etiket okutulunca oluşur.
+    id: int | None = None
+    kind: str | None = None
 
 
 class OperationOut(BaseModel):
@@ -152,7 +161,7 @@ class AlertOut(Output):
     measured_change_g: float
     created_at: UtcDatetime
     resolved_at: UtcDatetime | None
-    # Kayıt dışı değişiklikte kişi ve ekipman bilinmez.
+    # Kayıt dışı değişiklikte ekipman bilinmez; kişi yalnızca kart okutulduysa bilinir.
     user_name: str | None = None
     equipment_name: str | None = None
 

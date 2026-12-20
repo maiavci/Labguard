@@ -9,7 +9,6 @@ const RECENT_SIZE = 5;
 const KIND_LABELS = { borrow: "Ödünç alma", return: "İade" };
 
 const STATUS_LABELS = {
-  awaiting_confirm: "Onay bekliyor",
   awaiting_door: "Kapak bekleniyor",
   completed: "Tamamlandı",
   mismatch: "Ağırlık tutmadı, yöneticiye bildirildi",
@@ -18,14 +17,14 @@ const STATUS_LABELS = {
 };
 
 const DOOR_HINT = {
-  borrow: "Kapağı açın, ekipmanı alın ve kapağı kapatın.",
-  return: "Kapağı açın, ekipmanı yerine koyun ve kapağı kapatın.",
+  borrow: "Ekipmanı aldıysanız kapağı kapatın.",
+  return: "Ekipmanı yerine koyduysanız kapağı kapatın.",
 };
 
 const statusTone = (status) =>
   status === "completed" ? "ok" : status === "mismatch" ? "bad" : "";
 
-// Kart okutulunca oluşan ödünç/iade işlemini kişinin kendisi onaylar ya da iptal eder.
+// Etiket okutulunca oluşan ödünç/iade işlemini gösterir; onay gerekmez.
 export default function Operations({ onExpired }) {
   const [operations, setOperations] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -70,7 +69,7 @@ export default function Operations({ onExpired }) {
   }
 
   if (!operations) return null;
-  const active = operations.find((op) => op.status === "awaiting_confirm" || op.status === "awaiting_door");
+  const active = operations.find((op) => op.status === "awaiting_door");
   const recent = operations.filter((op) => op !== active).slice(0, RECENT_SIZE);
 
   return (
@@ -81,31 +80,19 @@ export default function Operations({ onExpired }) {
         <div className="operation">
           <div>
             <strong>{KIND_LABELS[active.kind]}: {active.equipment_name}</strong>
-            <div className="muted small">Kart okutuldu: {formatTime(active.created_at)}</div>
+            <div className="muted small">Etiket okutuldu: {formatTime(active.created_at)}</div>
           </div>
-          {active.status === "awaiting_confirm" ? (
-            <>
-              <p>Bu işlemi siz mi başlattınız? Onaylamadan önce kapağın kapalı olması gerekir.</p>
-              <div className="actions">
-                <button disabled={busy} onClick={() => act(active, "confirm")}>Onayla</button>
-                <button className="secondary" disabled={busy} onClick={() => act(active, "cancel")}>İptal</button>
-              </div>
-              <p className="muted small">5 dakika içinde onaylanmazsa işlem düşer.</p>
-            </>
-          ) : (
-            <>
-              <p>Onaylandı. {DOOR_HINT[active.kind]}</p>
-              <p className="muted small">Kapak kapanınca ağırlık kontrol edilir ve sonuç burada görünür.</p>
-              <div className="actions">
-                <button className="secondary" disabled={busy} onClick={() => act(active, "cancel")}>İptal</button>
-              </div>
-            </>
-          )}
+          <p>Etiket okundu. {DOOR_HINT[active.kind]}</p>
+          <p className="muted small">Kapak kapanınca ağırlık kontrol edilir ve sonuç burada görünür.</p>
+          {/* Sunucu kapak açıkken iptali reddeder. */}
+          <div className="actions">
+            <button className="secondary" disabled={busy} onClick={() => act(active, "cancel")}>İptal</button>
+          </div>
         </div>
       ) : (
         <p className="muted">
-          Bekleyen işlem yok. Ekipman almak ya da iade etmek için kartınızı ve ekipmanın etiketini
-          dolaptaki okuyuculara okutun; işlem burada onayınıza gelir.
+          Süren işlem yok. Kartınızı okutun, kapağı açıp ekipmanı alın ya da yerine koyun, etiketini
+          okutun ve kapağı kapatın.
         </p>
       )}
 
