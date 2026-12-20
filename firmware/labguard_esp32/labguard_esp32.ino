@@ -36,6 +36,8 @@ constexpr unsigned long DOOR_DEBOUNCE_MS = 100;
 constexpr unsigned long IMPACT_COOLDOWN_MS = 3000;
 constexpr float IMPACT_LIMIT_G = 1.0;          // yerçekiminden sapma
 constexpr byte MPU_ADDR = 0x68;
+constexpr float WEIGHT_ALARM_G = 2000;        // sunucudaki sınırla aynı olmalı (device.py)
+constexpr unsigned long WEIGHT_CHECK_MS = 500;
 
 MFRC522 userReader(USER_SS_PIN, RFID_RST_PIN);
 MFRC522 equipmentReader(EQUIPMENT_SS_PIN, RFID_RST_PIN);
@@ -49,7 +51,8 @@ bool tofReady = false, mpuReady = false;
 bool doorOpen = false;
 bool openUnreported = false;  // sunucu kapağın açıldığını henüz görmedi
 bool sendPending = true;   // gönderilemeyen ölçüm yeniden denenir
-bool alarmOn = false;
+bool alarmOn = false;           // sunucunun cevabı
+bool overWeight = false;        // ESP32'nin kendi ölçümü: sunucu beklenmez
 unsigned long lastSend = 0, lastAttempt = 0, lastImpact = 0;
 
 void beep(int count, int ms = 100) {
@@ -109,6 +112,23 @@ bool sendReading(bool impact = false) {
   alarmOn = reply.indexOf("true") >= 0;  // {"buzzer":true}
   lastSend = millis();
   return true;
+}
+
+// Ağırlığı sunucudan bağımsız denetler. Tek hatalı okuma alarmı değiştirmesin diye
+// sınırın öbür yanında art arda iki ölçüm istenir.
+void checkWeight() {
+  static unsigned long lastCheck = 0;
+  static byte streak = 0;
+  if (scaleFactor == 0 || millis() - lastCheck < WEIGHT_CHECK_MS || !scale.is_ready()) return;
+  lastCheck = millis();
+  bool over = (scale.read() - scaleOffset) / scaleFactor >= WEIGHT_ALARM_G;
+  streak = over == overWeight ? 0 : streak + 1;
+  if (streak < 2) return;
+  streak = 0;
+  overWeight = over;
+  alarmOn = over;             // sunucuya ulaşılamasa da buzzer güncel kalır
+  if (over) digitalWrite(BUZZER_PIN, HIGH);  // gönderim saniyeler sürebilir: önce ses
+  sendPending = !sendReading();  // uyarı kaydı 20 sn beklemeden oluşsun
 }
 
 String readUid(MFRC522 &reader) {
@@ -230,6 +250,7 @@ void setup() {
 void loop() {
   handleSerial();
   checkDoor();
+  checkWeight();
 
   String card = readUid(userReader);
   if (card.length()) {
@@ -250,6 +271,6 @@ void loop() {
   bool due = sendPending ? millis() - lastAttempt > 3000 : millis() - lastSend > HEARTBEAT_MS;
   if (due) sendPending = !sendReading();
 
-  if (alarmOn) beep(1, 80);  // toplam ağırlık 2000 g veya üzerindeyse
+  if (alarmOn || overWeight) beep(1, 80);  // toplam ağırlık 2000 g veya üzerindeyse
   delay(20);
 }
