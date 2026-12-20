@@ -25,7 +25,7 @@ iade ve stok takibi islemlerini gerceklestirmek.
 
 - Kullanici kimlik dogrulama
 - RFID kart onayi
-- Tek kullanimlik islem oturumlari
+- Tek kullanimlik islem oturumlari (prototip)
 - Ekipman yetkilendirme
 - Agirlik dogrulama
 - Odunc alma ve iade
@@ -35,16 +35,22 @@ iade ve stok takibi islemlerini gerceklestirmek.
 
 ## Islem Akisi
 
-1. Kullanici karti RFID 1 okuyucusuna okutulur.
-2. Ekipman etiketi RFID 2 okuyucusuna okutulur.
-3. UID degerleri 60 saniye icinde eslestirilir.
-4. ESP32, POST /api/rfid istegini gonderir.
-5. Backend cihaz anahtarini ve kayitlari dogrular.
-6. Kullanici kendi oturumundan islemi onaylar.
-7. Kapak ve agirlik degisimi kontrol edilir.
-8. Dogrulama basariliysa stok guncellenir.
+1. Dolap kapaliyken kullanici karti RFID 1 okuyucusuna okutulur.
+2. ESP32 yalnizca kart numarasini gonderir (POST /api/rfid, card_uid).
+3. Kullanici dolabi acar, ekipmani alir ya da yerine koyar.
+4. Ekipman etiketi RFID 2 okuyucusuna okutulur.
+5. ESP32 yalnizca etiket numarasini gonderir (POST /api/rfid, rfid_tag).
+6. Kapak kapatilir.
+7. Backend agirlik degisimini ekipmanin agirligiyla karsilastirir.
+8. Dogrulama basariliysa stok guncellenir, basarisizsa uyari acilir.
+
+Uygulamadan onay adimi yoktur.
 
 ## Test Sonuclari
+
+Asagidaki sonuclar kart ve etiketin birlikte gonderildigi, uygulamadan
+onayli onceki akisa aittir. Yeni akis gercek cihazda henuz denenmedi.
+
 
 - Guvenlik prototipi: 89 birim testi basarili.
 - Backend: 44 birim testi basarili.
@@ -64,6 +70,14 @@ Arduino sketch:
 
 rfid/rfid_backend_test/rfid_backend_test.ino
 
+Bu kod yalnizca RFID okuyuculari dener. Sunucu karti kabul etmek icin
+guncel agirlik ve kapak bilgisi ister; denerken backend klasorunde ayni
+cihaz anahtariyla sahte sensor calistirin:
+
+    python -m scripts.simulate_esp32 <cihaz-anahtari>
+
+Butun sensorleri iceren kod: ../firmware/labguard_esp32/
+
 Kart: DOIT ESP32 DEVKIT V1
 Kutuphane: MFRC522
 Serial Monitor: 115200 baud, Newline
@@ -75,10 +89,12 @@ calisma aninda Serial Monitor uzerinden girilir.
 
 security/auth altindaki Python modulleri bagimsiz
 guvenlik prototipleridir. Nihai sistemin kalici
-kayit ve yetkilendirme islemleri backend'e aittir.
+kayit ve yetkilendirme islemleri backend'e aittir. Bu prototipler
+uygulamadan onayli onceki akisi anlatir ve calisan sistem tarafindan
+kullanilmaz.
 
-Gercek agirlik ve kapak sensorlerinin birlesik
-firmware entegrasyonu donanim ekibiyle tamamlanacaktir.
+Agirlik ve kapak sensorlerini iceren birlesik firmware yazildi;
+donanim uzerinde henuz derlenip denenmedi.
 
 HTTP baglantisi yalnizca guvenilir yerel test aginda
 kullanilmalidir. Uretim kullanimi icin sifreli
