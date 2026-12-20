@@ -18,10 +18,11 @@ WEIGHT_ALARM_G = 2000
 
 
 class SensorIn(BaseModel):
-    weight_g: float = Field(strict=True, allow_inf_nan=False)
+    weight_g: float = Field(ge=0, strict=True, allow_inf_nan=False)
     distance_mm: float | None = Field(default=None, strict=True, allow_inf_nan=False)
     door_open: StrictBool
     impact: StrictBool = False
+    stable: StrictBool = True
 
 
 class SensorOut(BaseModel):
@@ -43,6 +44,8 @@ def device_lab(
 
 @router.post("/sensor", response_model=SensorOut, status_code=201)
 def post_sensor(data: SensorIn, lab: Lab = Depends(device_lab), db: Session = Depends(get_db)):
+    if not data.stable:
+        raise HTTPException(422, "Kararsız ölçüm kabul edilmedi")
     # Yeni ölçüm eklenmeden önce: süresi dolmuş işlem doğrulanmasın.
     expire_stale(db, lab.id)
     previous = db.scalar(
@@ -65,7 +68,7 @@ def post_sensor(data: SensorIn, lab: Lab = Depends(device_lab), db: Session = De
     closing = previous is not None and previous.door_open and not data.door_open
     baseline = weight_when_last_closed(db, lab.id) if closing else None
 
-    db.add(SensorReading(lab_id=lab.id, **data.model_dump()))
+    db.add(SensorReading(lab_id=lab.id, **data.model_dump(exclude={"stable"})))
     db.add_all(Event(lab_id=lab.id, type=t, weight_g=data.weight_g) for t in types)
     if closing:
         door_closed(db, lab.id, data.weight_g, baseline)
