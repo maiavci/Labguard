@@ -8,8 +8,8 @@ Uygulamadan onay yok.
 1) ARKADAŞIN BİLGİSAYARINDA KURULUM
 --------------------------------------------------
 [ ] Python 3.10+ ve Node.js kurulacak
-[ ] Proje bu daldan indirilecek:
-    git clone -b backend-frontend-uclari https://github.com/maiavci/Labguard.git
+[ ] Proje indirilecek (yeni akış main dalında):
+    git clone https://github.com/maiavci/Labguard.git
 [ ] Backend (Labguard\backend klasöründe):
     python -m venv .venv
     .\.venv\Scripts\python -m pip install -r requirements.txt
@@ -55,7 +55,7 @@ Uygulamadan onay yok.
 --------------------------------------------------
 4) GITHUB
 --------------------------------------------------
-[ ] backend-frontend-uclari dalı main'e birleştirilecek
+[x] backend-frontend-uclari dalı main'e birleştirildi (PR #4)
 [ ] backend ve frontend kopyaları teke indirilecek (takıma sorarak)
     Güncel olanlar: "backend" ve "frontend son eklemeler\frontend"
 [ ] security\auth içindeki Python prototipleri eski akışı anlatıyor,
