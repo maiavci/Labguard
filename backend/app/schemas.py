@@ -119,11 +119,14 @@ class EquipmentStatus(BaseModel):
 
 class LoanOut(BaseModel):
     id: int
+    user_id: int
     equipment_name: str
     user_name: str
     taken_at: UtcDatetime
     due_at: UtcDatetime
     returned_at: UtcDatetime | None
+    # Yönetici ödüncü kayıp olarak kapattıysa true (ekipman sonradan bulunsa da).
+    lost: bool = False
 
 
 class RfidIn(Input):

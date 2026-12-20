@@ -15,12 +15,12 @@ aşağıdaki bilgilere ihtiyaç var. Cevaplar "Cevap:" satırlarına yazılabili
 
 1.2  Load cell hassasiyeti
      Aynı yükle yapılan ölçümler arasındaki en büyük fark (gram).
-     Backend şu an 50 g sapmayı kabul ediyor.
+     Backend ekipman ağırlığının %10'u, en fazla 20 g sapmayı kabul ediyor.
      Cevap:
 
 1.3  Ekipman ağırlıkları
      Dolaba konacak ekipmanların listesi ve gram olarak ağırlıkları.
-     50 g'dan hafif ekipman ağırlıkla doğrulanamaz.
+     20 g'dan hafif ekipman etiketsiz alınırsa fark edilmez.
      Cevap:
 
 1.4  Mesafe sensörü (VL53L0X)
@@ -133,12 +133,13 @@ Sensör verisi: POST /api/sensor
   - Yanıt "buzzer": true ise buzzer çalınır.
 
 Kart ve etiket okutma: POST /api/rfid
-  {"card_uid": "04A1B2C3", "rfid_tag": "E2001122"}
+  Önce kapak kapalıyken kart:      {"card_uid": "04:A1:B2:C3"}
+  Ekipman alınınca/konunca etiket: {"rfid_tag": "E2:00:11:22"}
 
-  201  okutma alındı, kullanıcının onayı bekleniyor
+  201  okutma kabul edildi (uygulamadan onay gerekmez)
   403  hesap kapalı ya da dondurulmuş
   404  kart ya da etiket tanınmıyor
-  409  ekipman başkasında ya da süren bir işlem var
+  409  ölçüm yok, kapak açık, kart okutulmamış ya da ekipman başkasında
 
 
 ============================================================
@@ -153,7 +154,7 @@ Backend'in desteklediği ekranlar:
     - Giriş ve parola değiştirme
     - Anlık durum (ağırlık, mesafe, kapak)
     - Ekipman arama (konum, müsait mi)
-    - Bekleyen işlemi onaylama ya da iptal (onay olmadan ödünç alınamaz)
+    - Süren işlemi izleme ve iptal
     - Ödünç geçmişi, bildirimler, ihlal ve dondurma durumu
   Yönetici
     - Kullanıcı ekleme, hesap kapatma ve açma, parola sıfırlama

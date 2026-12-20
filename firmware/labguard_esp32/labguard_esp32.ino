@@ -47,6 +47,7 @@ long scaleOffset = 0;
 float scaleFactor = 0;  // gram başına ham değer; 0 ise kalibre edilmemiş
 bool tofReady = false, mpuReady = false;
 bool doorOpen = false;
+bool openUnreported = false;  // sunucu kapağın açıldığını henüz görmedi
 bool sendPending = true;   // gönderilemeyen ölçüm yeniden denenir
 bool alarmOn = false;
 unsigned long lastSend = 0, lastAttempt = 0, lastImpact = 0;
@@ -92,11 +93,19 @@ bool sendReading(bool impact = false) {
     if (m.RangeStatus != 4) distance = String(m.RangeMilliMeter);
   }
 
-  String body = "{\"weight_g\":" + String(grams, 1) + ",\"distance_mm\":" + distance +
-                ",\"door_open\":" + (doorOpen ? "true" : "false") +
-                ",\"impact\":" + (impact ? "true" : "false") + "}";
+  auto body = [&](bool open) {
+    return "{\"weight_g\":" + String(grams, 1) + ",\"distance_mm\":" + distance +
+           ",\"door_open\":" + (open ? "true" : "false") +
+           ",\"impact\":" + (impact ? "true" : "false") + "}";
+  };
   String reply;
-  if (post("/api/sensor", body, reply) != 201) return false;
+  // Sunucu kapanışı ancak önce açık bir ölçüm gördüyse denetler.
+  if (openUnreported && !doorOpen) {
+    if (post("/api/sensor", body(true), reply) != 201) return false;
+    openUnreported = false;
+  }
+  if (post("/api/sensor", body(doorOpen), reply) != 201) return false;
+  if (doorOpen) openUnreported = false;
   alarmOn = reply.indexOf("true") >= 0;  // {"buzzer":true}
   lastSend = millis();
   return true;
@@ -131,6 +140,7 @@ void checkDoor() {
     if (readDoorOpen()) return;  // yeniden açıldı
   }
   doorOpen = !doorOpen;
+  if (doorOpen) openUnreported = true;
   sendPending = !sendReading();
 }
 
