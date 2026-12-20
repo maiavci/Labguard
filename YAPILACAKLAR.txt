@@ -28,18 +28,24 @@ Uygulamadan onay yok.
 [ ] config.h doldurulacak: Wi-Fi adı ve parolası (2,4 GHz), o bilgisayarın
     IP adresi (ipconfig), create_lab komutunun verdiği cihaz anahtarı
 [ ] Arduino IDE kütüphaneleri: MFRC522, HX711 (Bogdan Necula), Adafruit_VL53L0X
-[ ] Bağlantılar (RFID dışındaki pinler öneridir):
-    RC522 ortak: SCK 18, MISO 19, MOSI 23, RST 26
-    Kart okuyucu SS 27, etiket okuyucu SS 25
+[ ] Birleşik sürümdeki bağlantılar (yüklemeden önce fiziksel kablolarla karşılaştırın):
+    RC522 ortak: SCK 18, MISO 19, MOSI 23, RST 16
+    Kart okuyucu SS 5, etiket okuyucu SS 4
     HX711: DT 32, SCK 33
-    Reed switch: 14 ve GND
-    Buzzer (aktif): 4
+    Reed switch: 27 ve GND
+    Buzzer (aktif LOW): 26
     VL53L0X ve MPU6050: SDA 21, SCL 22
     RC522, HX711 ve I2C sensörleri 3,3 V
-[ ] Kod derlenip yüklenecek (henüz derlenmedi ve denenmedi)
+[ ] firmware/labguard_esp32/labguard_esp32.ino kart üzerinde doğrulanacak
 [ ] Önce yalnızca RFID okuyucular denenecek, sonra diğer sensörler tek tek
 [ ] Terazi kalibrasyonu (Seri Monitör 115200): kefe boşken "d",
-    sonra bilinen ağırlığı koyup "k 500" gibi
+    sonra bilinen ağırlığı koyup "k 500" gibi (500 g referans için).
+    Her komutu yeni satırla gönderin. "T" buzzer testi, "w" gram okuma.
+    Kalibrasyonsuz RFID seri portta izlenir, ödünç işlemi başlatılmaz.
+    Boş kefe çevresinde 2 g negatif sapma sıfırlanır. Kapalı ölçümde
+    8 örnek arasındaki fark 5 g üstündeyse ölçüm tekrar denenir.
+    Bu sınırları montajdan sonra gerçek tartıyla kontrol edin.
+    Toplam 2000 g dahil alarm. Yerel alarm için art arda iki ölçüm gerekir.
 [ ] Dolaba yerleştirme
 
 --------------------------------------------------
@@ -58,8 +64,9 @@ Uygulamadan onay yok.
 [x] backend-frontend-uclari dalı main'e birleştirildi (PR #4)
 [ ] backend ve frontend kopyaları teke indirilecek (takıma sorarak)
     Güncel olanlar: "backend" ve "frontend son eklemeler\frontend"
-[ ] security\auth içindeki Python prototipleri eski akışı anlatıyor,
-    Ali Dağ ile konuşulacak
+[x] security/auth/weight_validation.py ödünç ve iadede kullanılıyor.
+    Oturum ve yetki için backend veritabanı esas alınır. Eski prototip
+    oturumları ile ikinci bir kullanıcı veya stok kaydı oluşturulmaz.
 
 --------------------------------------------------
 5) BELGELER VE SUNUM
