@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import AccountFreeze, Equipment, Loan, Operation, User, utcnow
+from app.models import AccountFreeze, CardSession, Equipment, Loan, User, utcnow
 from app.security import hash_password
 
 
@@ -31,18 +31,25 @@ def sensor(client, weight, door=False):
                 headers={"X-Device-Key": "key1"})
 
 
-def scan(client, card="C2", tag="T1", key="key1"):
-    return client.post("/api/rfid", json={"card_uid": card, "rfid_tag": tag},
-                       headers={"X-Device-Key": key})
+def rfid(client, key="key1", **body):
+    return client.post("/api/rfid", json=body, headers={"X-Device-Key": key})
+
+
+def card(client, uid="C2", key="key1"):
+    return rfid(client, key, card_uid=uid)
+
+
+def tag(client, uid="T1", key="key1"):
+    return rfid(client, key, rfid_tag=uid)
 
 
 def run(client, headers, before, after):
-    """Okut, onayla, kapağı aç-kapat."""
+    """Kart okut, kapağı aç, etiket okut, kapağı kapat."""
     sensor(client, before)
-    op = scan(client).json()
-    res = client.post(f"/api/operations/{op['id']}/confirm", headers=headers)
-    assert res.status_code == 200, res.text
+    assert card(client).status_code == 201
     sensor(client, before, door=True)
+    res = tag(client)
+    assert res.status_code == 201, res.text
     sensor(client, after)
     return client.get("/api/operations", headers=headers).json()[0]
 
@@ -75,41 +82,67 @@ def test_mismatch_keeps_stock_until_admin_decides(client, lab):
     assert client.post(url, json={"apply_stock": True}, headers=admin).status_code == 409
 
 
-def test_rejections(client, lab):
-    _, student, other = lab
-    assert scan(client, card="YOK").status_code == 404
-    assert scan(client, key="key2").status_code == 404  # başka laboratuvarın cihazı
+def alert_list(client, admin):
+    return client.get("/api/admin/alerts", headers=admin).json()
 
-    op = scan(client).json()
-    confirm = f"/api/operations/{op['id']}/confirm"
-    assert client.post(confirm, headers=student).status_code == 409  # ölçüm yok
-    assert client.post(confirm, headers=other).status_code == 404  # başkasının işlemi
+
+def test_rejections(client, lab):
+    assert card(client).status_code == 409  # ölçüm yok
     sensor(client, 1000, door=True)
-    assert client.post(confirm, headers=student).status_code == 409  # kapak açık
+    assert card(client).status_code == 409  # kapak açık
+    sensor(client, 1000)
+    assert tag(client).status_code == 409  # önce kart
+    assert card(client, "YOK").status_code == 404
+    assert card(client, key="key2").status_code == 404  # başka laboratuvarın cihazı
+    assert rfid(client).status_code == 422
+    assert rfid(client, card_uid="C2", rfid_tag="T1").status_code == 422
+    assert card(client).status_code == 201
+    assert tag(client, "YOK").status_code == 404
 
     with SessionLocal() as db:
         db.add(AccountFreeze(lab_id=1, user_id=2, ends_at=utcnow() + timedelta(days=10)))
         db.commit()
-    assert scan(client).status_code == 403
+    assert tag(client).status_code == 403
 
 
-def test_one_at_a_time_and_timeout(client, lab):
-    _, student, other = lab
+@pytest.mark.parametrize("after, count", [(650, 1), (990, 0)])
+def test_opening_without_tag(client, lab, after, count):
+    admin, _, _ = lab
+    sensor(client, 1000)
+    card(client)
+    sensor(client, 1000, door=True)
+    sensor(client, after)
+    alerts = alert_list(client, admin)
+    assert len(alerts) == count and loans() == []
+    assert all((a["user_name"], a["operation_id"]) == ("K2", None) for a in alerts)
+    assert tag(client).status_code == 409  # oturum kapakla birlikte biter
+
+
+def test_repeated_and_changed_tag(client, lab):
+    _, student, _ = lab
     with SessionLocal() as db:
         db.add(Equipment(id=2, lab_id=1, name="Havya", rfid_tag="T2", weight_g=600,
                          location="Dolap 1"))
         db.commit()
     sensor(client, 1000)
-    first = scan(client).json()
-    second = scan(client, card="C3", tag="T2").json()
-    assert client.post(f"/api/operations/{first['id']}/confirm", headers=student).status_code == 200
-    assert client.post(f"/api/operations/{second['id']}/confirm", headers=other).status_code == 409
+    card(client)
+    sensor(client, 1000, door=True)
+    first = tag(client).json()
+    assert tag(client).json()["id"] == first["id"]
+    second = tag(client, "T2").json()
+    sensor(client, 400)
+    ops = client.get("/api/operations", headers=student).json()
+    assert [(o["id"], o["status"]) for o in ops] == [(second["id"], "completed"),
+                                                     (first["id"], "cancelled")]
 
+
+def test_unused_card_expires(client, lab):
+    sensor(client, 1000)
+    card(client)
     with SessionLocal() as db:
-        db.get(Operation, first["id"]).confirmed_at = utcnow() - timedelta(minutes=6)
+        db.get(CardSession, 1).created_at = utcnow() - timedelta(minutes=6)
         db.commit()
-    assert client.get("/api/operations", headers=student).json()[0]["status"] == "expired"
-    assert client.post(f"/api/operations/{second['id']}/confirm", headers=other).status_code == 200
+    assert tag(client).status_code == 409
 
 
 @pytest.mark.parametrize("weight, after, expected", [
@@ -158,21 +191,21 @@ def test_lost_equipment_until_found(client, lab):
     assert close(client, admin, True).status_code == 204
     [item] = client.get("/api/equipment", headers=student).json()
     assert (item["available"], item["lost"]) == (False, True)
-    assert scan(client).status_code == 409
+    sensor(client, 650)
+    card(client)
+    assert tag(client).status_code == 409
 
     assert client.post(found, headers=student).status_code == 403
     assert client.post(found, headers=admin).status_code == 204
-    assert scan(client).json()["kind"] == "borrow"
+    assert tag(client).json()["kind"] == "borrow"
 
 
 def test_closing_loan_respects_running_operations(client, lab):
     admin, student, _ = lab
     run(client, student, 1000, 650)
     sensor(client, 650)
-    op = scan(client).json()
-    client.post(f"/api/operations/{op['id']}/confirm", headers=student)
+    card(client)
+    op = tag(client).json()
     assert close(client, admin, False).status_code == 409
     client.post(f"/api/operations/{op['id']}/cancel", headers=student)
-    scan(client)
     assert close(client, admin, False).status_code == 204
-    assert client.get("/api/operations", headers=student).json()[0]["status"] == "cancelled"

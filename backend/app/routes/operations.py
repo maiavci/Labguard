@@ -2,11 +2,10 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..loans import alert_out, apply_stock, confirm_operation, expire_stale, latest_reading
+from ..loans import OPEN_STATUSES, alert_out, apply_stock, expire_stale, latest_reading
 from ..models import Equipment, Operation, User, VerificationAlert, utcnow
 from ..schemas import AlertOut, AlertResolve, OperationOut
 from ..security import current_user, require_admin
@@ -38,23 +37,11 @@ def my_operations(user: User = Depends(current_user), db: Session = Depends(get_
     return [_out(db, op) for op in ops]
 
 
-@router.post("/operations/{operation_id}/confirm", response_model=OperationOut)
-def confirm(operation_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    op = _own(db, operation_id, user)
-    confirm_operation(db, op)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(409, "Dolapta başka bir işlem sürüyor")
-    return _out(db, op)
-
-
 @router.post("/operations/{operation_id}/cancel", response_model=OperationOut)
 def cancel(operation_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     op = _own(db, operation_id, user)
     reading = latest_reading(db, user.lab_id)
-    if op.status not in ("awaiting_confirm", "awaiting_door"):
+    if op.status not in OPEN_STATUSES:
         raise HTTPException(409, "İşlem zaten sonuçlanmış")
     if op.status == "awaiting_door" and reading.door_open:
         raise HTTPException(409, "Kapak açıkken işlem iptal edilemez")

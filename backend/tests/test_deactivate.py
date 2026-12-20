@@ -33,7 +33,7 @@ def test_close_and_reopen(client):
     assert client.post(url, headers=admin).json()["active"] is False
     assert client.get("/api/auth/me", headers=student).status_code == 401
     assert login(client, 2).status_code == 401
-    scan = client.post("/api/rfid", json={"card_uid": "C2", "rfid_tag": "T1"},
+    scan = client.post("/api/rfid", json={"card_uid": "C2"},
                        headers={"X-Device-Key": "key1"})
     assert scan.status_code == 403
 

@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..loans import door_closed, expire_stale, start_operation, weight_when_last_closed
+from ..loans import (door_closed, expire_stale, start_operation, start_session,
+                     weight_when_last_closed)
 from ..models import Event, Lab, SensorReading
 from ..schemas import RfidIn, RfidOut
 from ..security import hash_key
@@ -75,6 +76,10 @@ def post_sensor(data: SensorIn, lab: Lab = Depends(device_lab), db: Session = De
 
 @router.post("/rfid", response_model=RfidOut, status_code=201)
 def post_rfid(data: RfidIn, lab: Lab = Depends(device_lab), db: Session = Depends(get_db)):
-    op = start_operation(db, lab.id, data.card_uid, data.rfid_tag)
+    if data.card_uid is not None:
+        start_session(db, lab.id, data.card_uid)
+        db.commit()
+        return RfidOut()
+    op = start_operation(db, lab.id, data.rfid_tag)
     db.commit()
     return RfidOut(id=op.id, kind=op.kind)

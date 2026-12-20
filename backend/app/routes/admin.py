@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..loans import OPEN_STATUSES, expire_stale
-from ..models import (Equipment, Loan, LoanClosure, LoginEvent, Operation, User, UserSession,
+from ..models import (CardSession, Equipment, Loan, LoanClosure, LoginEvent, Operation, User, UserSession,
                       utcnow)
 from ..schemas import (EquipmentCreate, EquipmentOut, EquipmentUpdate, LoanClose, LoginEventOut, UserCreate,
                        UserOut, UserUpdate, PasswordReset)
@@ -108,8 +108,9 @@ def deactivate_user(user_id: int, admin: User = Depends(require_admin),
     db.execute(delete(UserSession).where(UserSession.user_id == user.id))
     for op in db.scalars(select(Operation).where(
             Operation.user_id == user.id,
-            Operation.status.in_(("awaiting_confirm", "awaiting_door")))):
+            Operation.status.in_(OPEN_STATUSES))):
         op.status, op.finished_at = "cancelled", utcnow()
+    db.execute(delete(CardSession).where(CardSession.user_id == user.id))
     db.commit()
     return user
 

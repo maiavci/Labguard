@@ -1,10 +1,11 @@
 """Ödünç/iade akışı.
 
-1. ESP32 kart ve etiketi gönderir      -> işlem: awaiting_confirm
-2. Kullanıcı kendi hesabından onaylar  -> awaiting_door (o anki ağırlık saklanır)
-3. Kapak açılıp kapanınca ağırlık farkı ekipmanla karşılaştırılır
+1. Kullanıcı kapalı dolapta kartını okutur  -> kart oturumu (o anki ağırlık saklanır)
+2. Dolabı açar, ekipmanı alır ya da koyar
+3. Ekipmanın etiketini okutur               -> işlem: awaiting_door
+4. Kapak kapanınca ağırlık farkı ekipmanla karşılaştırılır
    -> completed (stok güncellenir) ya da mismatch (stok değişmez, uyarı açılır)
-Onaylı işlem yokken ağırlık değişirse kayıt dışı değişiklik uyarısı açılır.
+Etiket okutulmadan ağırlık değişirse kayıt dışı değişiklik uyarısı açılır.
 
 Buradaki işlevler commit etmez; çağıran eder.
 """
@@ -15,8 +16,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import (AccountFreeze, Equipment, Loan, LoanClosure, Operation, SensorReading, User,
-                     VerificationAlert, utcnow)
+from .models import (AccountFreeze, CardSession, Equipment, Loan, LoanClosure, Operation,
+                     SensorReading, User, VerificationAlert, utcnow)
 from .notifications import notify
 from .schemas import AlertOut
 
@@ -39,8 +40,10 @@ def alert_out(db: Session, alert: VerificationAlert) -> AlertOut:
         source = db.get(Operation, alert.operation_id)
     elif alert.loan_id is not None:
         source = db.get(Loan, alert.loan_id)
+    user_id = source.user_id if source is not None else alert.user_id
+    if user_id is not None:
+        out.user_name = db.get(User, user_id).full_name
     if source is not None:
-        out.user_name = db.get(User, source.user_id).full_name
         out.equipment_name = db.get(Equipment, source.equipment_id).name
     return out
 
@@ -64,7 +67,7 @@ def lost_equipment_ids(db: Session, lab_id: int) -> set[int]:
 def expire_stale(db: Session, lab_id: int) -> None:
     now = utcnow()
     reading = latest_reading(db, lab_id)
-    # Kapak açıkken onaylanmış işlem düşürülmez: kullanıcı dolabın başındadır.
+    # Kapak açıkken süren işlem düşürülmez: kullanıcı dolabın başındadır.
     door_in_use = (reading is not None and reading.door_open
                    and now - reading.recorded_at < OPERATION_TIMEOUT)
     for op in db.scalars(select(Operation).where(Operation.lab_id == lab_id,
@@ -72,6 +75,9 @@ def expire_stale(db: Session, lab_id: int) -> None:
         since = op.confirmed_at or op.created_at
         if now - since > OPERATION_TIMEOUT and not (op.status == "awaiting_door" and door_in_use):
             op.status, op.finished_at = "expired", now
+    session = db.get(CardSession, lab_id)
+    if session is not None and now - session.created_at > OPERATION_TIMEOUT and not door_in_use:
+        db.delete(session)
     db.flush()
 
 
@@ -82,11 +88,39 @@ def _is_frozen(db: Session, user_id: int) -> bool:
         AccountFreeze.starts_at <= now, AccountFreeze.ends_at > now).limit(1)) is not None
 
 
-def start_operation(db: Session, lab_id: int, card_uid: str, rfid_tag: str) -> Operation:
+def start_session(db: Session, lab_id: int, card_uid: str) -> None:
+    """Kart okutması: dolap açılmadan önceki ağırlığı ve kullanıcıyı saklar."""
     expire_stale(db, lab_id)
     user = db.scalar(select(User).where(User.lab_id == lab_id, User.card_uid == card_uid))
     if user is None:
         raise HTTPException(404, "Kart tanınmıyor")
+    if not user.active:
+        raise HTTPException(403, "Hesap kapalı")
+    reading = latest_reading(db, lab_id)
+    if reading is None or utcnow() - reading.recorded_at > READING_MAX_AGE:
+        raise HTTPException(409, "Dolaptan güncel ölçüm alınamıyor")
+    if reading.door_open:
+        raise HTTPException(409, "Kartı okutmadan önce kapağı kapatın")
+
+    # Kapak kapalıysa önceki kişinin bekleyen işlemi hiç gerçekleşmemiştir.
+    for op in db.scalars(select(Operation).where(Operation.lab_id == lab_id,
+                                                 Operation.status.in_(OPEN_STATUSES))):
+        op.status, op.finished_at = "cancelled", utcnow()
+    session = db.get(CardSession, lab_id)
+    if session is None:
+        session = CardSession(lab_id=lab_id)
+        db.add(session)
+    session.user_id, session.weight_g, session.created_at = user.id, reading.weight_g, utcnow()
+    db.flush()
+
+
+def start_operation(db: Session, lab_id: int, rfid_tag: str) -> Operation:
+    """Etiket okutması: kartını okutan kullanıcının aldığı ya da koyduğu ekipman."""
+    expire_stale(db, lab_id)
+    session = db.get(CardSession, lab_id)
+    if session is None:
+        raise HTTPException(409, "Önce kartınızı okutun")
+    user = db.get(User, session.user_id)
     if not user.active:
         raise HTTPException(403, "Hesap kapalı")
     item = db.scalar(select(Equipment).where(Equipment.lab_id == lab_id,
@@ -105,30 +139,20 @@ def start_operation(db: Session, lab_id: int, card_uid: str, rfid_tag: str) -> O
     if kind == "borrow" and _is_frozen(db, user.id):
         raise HTTPException(403, "Hesap dondurulmuş")
 
-    for op in db.scalars(select(Operation).where(
-            Operation.lab_id == lab_id, Operation.status.in_(OPEN_STATUSES),
-            (Operation.user_id == user.id) | (Operation.equipment_id == item.id))):
-        if op.status == "awaiting_door":
-            raise HTTPException(409, "Onaylanmış bir işlem kapağın kapanmasını bekliyor")
+    for op in db.scalars(select(Operation).where(Operation.lab_id == lab_id,
+                                                 Operation.status.in_(OPEN_STATUSES))):
+        # Okuyucu aynı etiketi art arda okuyabilir.
+        if (op.status, op.user_id, op.equipment_id) == ("awaiting_door", user.id, item.id):
+            return op
+        # Tek seferde tek ekipman: son okutulan geçerlidir.
         op.status, op.finished_at = "cancelled", utcnow()
+    db.flush()
 
-    op = Operation(lab_id=lab_id, user_id=user.id, equipment_id=item.id, kind=kind)
+    op = Operation(lab_id=lab_id, user_id=user.id, equipment_id=item.id, kind=kind,
+                   weight_before_g=session.weight_g, confirmed_at=utcnow())
     db.add(op)
     db.flush()
     return op
-
-
-def confirm_operation(db: Session, op: Operation) -> None:
-    if op.status != "awaiting_confirm":
-        raise HTTPException(409, "Bu işlem onay beklemiyor")
-    if op.kind == "borrow" and _is_frozen(db, op.user_id):
-        raise HTTPException(403, "Hesap dondurulmuş")
-    reading = latest_reading(db, op.lab_id)
-    if reading is None or utcnow() - reading.recorded_at > READING_MAX_AGE:
-        raise HTTPException(409, "Dolaptan güncel ölçüm alınamıyor")
-    if reading.door_open:
-        raise HTTPException(409, "Onaylamadan önce kapağı kapatın")
-    op.status, op.confirmed_at, op.weight_before_g = "awaiting_door", utcnow(), reading.weight_g
 
 
 def apply_stock(db: Session, op: Operation) -> Loan:
@@ -166,12 +190,17 @@ def door_closed(db: Session, lab_id: int, weight_g: float, baseline_g: float | N
 
     baseline_g: kapak açılmadan önceki son ağırlık.
     """
+    session = db.get(CardSession, lab_id)
+    if session is not None:
+        db.delete(session)  # her kart okutması tek açılış içindir
     op = db.scalar(select(Operation).where(Operation.lab_id == lab_id,
                                            Operation.status == "awaiting_door"))
     if op is None:
+        if session is not None:
+            baseline_g = session.weight_g
         if baseline_g is not None and abs(weight_g - baseline_g) > MAX_TOLERANCE_G:
-            db.add(VerificationAlert(lab_id=lab_id, expected_change_g=0,
-                                     measured_change_g=weight_g - baseline_g))
+            db.add(VerificationAlert(lab_id=lab_id, user_id=session.user_id if session else None,
+                                     expected_change_g=0, measured_change_g=weight_g - baseline_g))
         return
     item = db.get(Equipment, op.equipment_id)
     expected = -item.weight_g if op.kind == "borrow" else item.weight_g

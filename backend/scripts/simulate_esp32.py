@@ -2,7 +2,8 @@
 
 Kullanım: python -m scripts.simulate_esp32 <cihaz-anahtarı> [sunucu-adresi]
 Komutlar:
-  okut KART ETIKET   kart ve ekipman etiketi okutur
+  kart KART          kullanıcı kartı okutur
+  etiket ETIKET      ekipman etiketi okutur
   ac                 kapağı açar
   agirlik GRAM       dolaptaki toplam ağırlığı değiştirir
   kapat              kapağı kapatır
@@ -43,8 +44,10 @@ class Device:
     def run(self, line: str) -> str:
         parts = line.split()
         match parts:
-            case ["okut", card, tag]:
-                return self.post("/api/rfid", {"card_uid": card, "rfid_tag": tag})
+            case ["kart", card]:
+                return self.post("/api/rfid", {"card_uid": card})
+            case ["etiket", tag]:
+                return self.post("/api/rfid", {"rfid_tag": tag})
             case ["ac"]:
                 self.door_open = True
             case ["kapat"]:
@@ -57,7 +60,7 @@ class Device:
             case ["darbe"]:
                 return self.send(impact=True)
             case _:
-                return "Komutlar: okut KART ETIKET | ac | agirlik GRAM | kapat | darbe | cik"
+                return "Komutlar: kart KART | etiket ETIKET | ac | agirlik GRAM | kapat | darbe | cik"
         return self.send()
 
 

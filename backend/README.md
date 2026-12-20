@@ -131,27 +131,30 @@ Frontend `http://localhost:5173` dışında bir adresten çalışacaksa `CORS_OR
 
 ## Ödünç alma ve iade
 
-1. ESP32 iki okuyucudaki numaraları gönderir: `POST /api/rfid` (`X-Device-Key`)
-   `{"card_uid": "04A1B2C3", "rfid_tag": "E2001122"}` -> `{"id": 7, "kind": "borrow"}`.
-   Numaralar, yöneticinin kaydettiğiyle aynı biçimde (ayraçsız ya da ayraçlı) yazılmalıdır.
-2. Kullanıcı onaylar: `POST /api/operations/7/confirm` (kapak kapalı olmalı).
-3. Kapak açılıp kapanınca ağırlık farkı ekipman ağırlığıyla karşılaştırılır (tolerans: ağırlığın %10'u, en fazla 20 g).
-   Tutarsa stok güncellenir; tutmazsa stok değişmez ve uyarı açılır.
+1. Kullanıcı dolap kapalıyken kartını okutur: `POST /api/rfid` (`X-Device-Key`)
+   `{"card_uid": "04A1B2C3"}` -> `201 {"id": null, "kind": null}`. `201` gelince dolap açılabilir.
+2. Kullanıcı dolabı açar, ekipmanı alır (iadede yerine koyar).
+3. Ekipmanın etiketini okutur: `POST /api/rfid`
+   `{"rfid_tag": "E2001122"}` -> `201 {"id": 7, "kind": "borrow"}`.
+4. Kapak kapanınca ağırlık farkı ekipman ağırlığıyla karşılaştırılır (tolerans: ağırlığın %10'u, en fazla 20 g).
+   Tutarsa stok güncellenir; tutmazsa stok değişmez ve uyarı açılır. Uygulamadan onay gerekmez.
+
+Numaralar, yöneticinin kaydettiğiyle aynı biçimde (ayraçsız ya da ayraçlı) yazılmalıdır.
 
 | Metot | Yol | Kim |
 |---|---|---|
 | GET | /api/operations | oturum (kendi son 20 işlemi) |
-| POST | /api/operations/{id}/confirm, /cancel | işlemin sahibi |
+| POST | /api/operations/{id}/cancel | işlemin sahibi |
 | GET | /api/admin/alerts | yönetici |
 | POST | /api/admin/alerts/{id}/resolve `{"apply_stock": true}` | yönetici |
 
 **Donanım için:** ESP32 `POST /api/sensor` isteğini kapak her değiştiğinde ve en geç 30 saniyede
-bir göndermeli (60 saniyeden eski ölçümle onay verilmez). Kapak kapandıktan sonra ağırlığın
+bir göndermeli (60 saniyeden eski ölçümle kart kabul edilmez). Kapak kapandıktan sonra ağırlığın
 oturmasını (1-2 sn) bekleyip `door_open: false` göndermeli.
 
-Sınırlar: her seferinde tek ekipman; onaylanmayan ya da kapak açılmayan işlem 5 dakikada düşer.
-**Kayıt dışı değişiklik:** onaylı işlem yokken kapak açılıp kapanır ve ağırlık 20 g'dan fazla
-değişirse `operation_id` değeri `null` olan bir uyarı açılır (yöneticinin dolaba ekipman
+Sınırlar: her seferinde tek ekipman; kapak açılmayan kart okutması ve işlem 5 dakikada düşer.
+**Kayıt dışı değişiklik:** etiket okutulmadan kapak açılıp kapanır ve ağırlık 20 g'dan fazla
+değişirse `operation_id` değeri `null` olan bir uyarı açılır (kart okutulduysa `user_name` dolu gelir) (yöneticinin dolaba ekipman
 yerleştirmesi de buna dahildir). Bu uyarı yalnızca `apply_stock: false` ile kapatılır.
 
 ### Elle iade ve kayıp ekipman
@@ -192,7 +195,7 @@ Sunucu açıkken ikinci bir pencerede:
 
     .\.venv\Scripts\python -m scripts.simulate_esp32 <cihaz-anahtarı>
 
-Örnek ödünç alma: `okut C1 T1` -> arayüzden (ya da `/docs`) onayla -> `ac` -> `agirlik 650` -> `kapat`.
+Örnek ödünç alma: `kart C1` -> `ac` -> `agirlik 650` -> `etiket T1` -> `kapat`.
 Kart (`C1`) kullanıcıya, etiket (`T1`) ekipmana yönetici tarafından kaydedilmiş olmalıdır;
 örnekteki 650 g, başlangıçtaki 1000 g'dan 350 g'lık ekipmanın alınmış halidir.
 
