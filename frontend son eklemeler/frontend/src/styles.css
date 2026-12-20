@@ -1,0 +1,258 @@
+:root {
+  --bg: #f4f6f8;
+  --card: #ffffff;
+  --text: #1d2733;
+  --muted: #64707d;
+  --border: #dde3e9;
+  --accent: #1f6feb;
+  --ok: #1a7f37;
+  --warn: #b26a00;
+  --bad: #c62828;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2 { margin: 0; }
+h2 { font-size: 1.1rem; margin-bottom: 12px; }
+
+button {
+  font: inherit;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: white;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: default; }
+button.secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+}
+
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.center { text-align: center; margin-top: 30vh; }
+.error {
+  color: var(--bad);
+  background: #fdecea;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+/* Giriş */
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.login-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.login-card p.muted { margin: 0 0 12px; }
+.login-card label { font-size: 0.9rem; font-weight: 600; margin-top: 4px; }
+.login-card input {
+  font: inherit;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.login-card button { margin-top: 12px; }
+.login-card .role-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 16px;
+  text-align: left;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.login-card .role-choice:hover,
+.login-card .role-choice:focus-visible { border-color: var(--accent); background: #f0f6ff; }
+
+/* Panel */
+.page {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 16px 40px;
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+.user-info { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.role {
+  font-size: 0.8rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #e8eef5;
+}
+.role.admin { background: #fff1d6; color: var(--warn); font-weight: 600; }
+
+section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.section-head { display: flex; justify-content: space-between; align-items: baseline; }
+.live { font-size: 0.85rem; color: var(--muted); }
+.live::before { content: "● "; }
+.live.on { color: var(--ok); }
+
+.sensor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.sensor-card {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+}
+.sensor-card.ok { border-left-color: var(--ok); }
+.sensor-card.warn { border-left-color: var(--warn); }
+.sensor-card.bad { border-left-color: var(--bad); }
+.sensor-title { font-weight: 600; }
+.sensor-value { font-size: 1.8rem; font-weight: 600; margin: 6px 0; }
+.sensor-card.bad .sensor-value { color: var(--bad); }
+.unit { font-size: 1rem; color: var(--muted); font-weight: 400; }
+.sensor-name { font-size: 0.8rem; color: var(--muted); }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.event-list { list-style: none; margin: 0; padding: 0; }
+.event-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.event-list li.bad span:first-child { color: var(--bad); font-weight: 600; }
+
+/* Yönetici sekmeleri ve kullanıcı yönetimi */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.tabs button { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white; }
+
+.user-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.user-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.user-form input,
+.user-form select {
+  font: inherit;
+  font-weight: 400;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: white;
+  color: var(--text);
+}
+.notice { color: var(--ok); background: #e8f5ec; border-radius: 6px; padding: 8px 12px; }
+.actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+button.delete { color: var(--bad); }
+button.danger { background: var(--bad); padding: 6px 12px; }
+td button { white-space: nowrap; }
+tr.closed td { color: var(--muted); }
+
+/* Göster/gizle düğmeli şifre alanı */
+.password-input { position: relative; display: block; }
+.password-input input { width: 100%; padding-right: 76px; }
+.password-input button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+/* Edge'in kendi göster simgesi ikinci bir düğme gibi görünmesin. */
+.password-input input::-ms-reveal { display: none; }
+
+/* Ödünç / iade onayı */
+section.operation-active { border-color: var(--accent); box-shadow: 0 0 0 3px #dbe8ff; }
+.operation { display: flex; flex-direction: column; gap: 4px; }
+.operation p { margin: 6px 0; }
+.status { font-size: 0.8rem; color: var(--muted); margin-left: 6px; }
+.status.ok { color: var(--ok); }
+.status.bad { color: var(--bad); font-weight: 600; }
+.operation + .error, .operation ~ .event-list { margin-top: 12px; }
+
+/* Ekipman listesi */
+input.search {
+  font: inherit;
+  width: 100%;
+  max-width: 360px;
+  padding: 10px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.badge { font-size: 0.8rem; padding: 3px 10px; border-radius: 999px; background: #e8eef5; }
+.badge.ok { background: #e8f5ec; color: var(--ok); }
+.badge.warn { background: #fff1d6; color: var(--warn); }
+.badge.bad { background: #fdecea; color: var(--bad); font-weight: 600; }
+tr.editing td { background: #f0f6ff; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; }
+
+/* Ödünç geçmişi */
+.loan-summary { display: flex; flex-wrap: wrap; gap: 18px; margin: 8px 0 14px; }
+.loan-summary strong { font-size: 1.3rem; margin-right: 4px; }
+.loan-summary .bad { color: var(--bad); }
+.small-tabs { margin-bottom: 12px; }
+.small-tabs button { padding: 6px 12px; font-size: 0.85rem; }
+tr.overdue td { background: #fdf3f2; }
+.close-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.close-form input { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; min-width: 160px; }
+.close-form button { padding: 6px 12px; }
+
+/* Bildirimler */
+.tabs .count { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 0.75rem; line-height: 18px; text-align: center; }
+.notifications { list-style: none; margin: 0; padding: 0; }
+.notifications li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px; border-bottom: 1px solid var(--border); }
+.notifications li.unread { background: #f3f7ff; border-left: 3px solid var(--accent, #2563eb); }
+.notifications li.read { opacity: 0.75; }
+.notifications p { margin: 4px 0 0; }
+.notification-head { display: flex; gap: 10px; align-items: center; }
+
+/* Hesabım */
+.account { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; }
+.account dt { color: var(--muted, #667085); }
+.account dd { margin: 0; font-weight: 600; }
+tr.editing input { font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; width: 100%; min-width: 120px; box-sizing: border-box; }
