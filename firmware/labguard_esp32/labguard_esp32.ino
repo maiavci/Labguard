@@ -8,6 +8,7 @@
 //   d        dara: kefe BOŞKEN gönderin
 //   k 500    kalibrasyon: daradan sonra bilinen ağırlığı (gram) koyup gönderin
 
+#include <cmath>
 #include <Adafruit_VL53L0X.h>
 #include <HTTPClient.h>
 #include <HX711.h>
@@ -21,12 +22,12 @@
 
 // --- Pinler ---
 constexpr byte SCK_PIN = 18, MISO_PIN = 19, MOSI_PIN = 23;  // iki RC522 ortak
-constexpr byte RFID_RST_PIN = 26;
-constexpr byte USER_SS_PIN = 27;       // kart okuyucu
-constexpr byte EQUIPMENT_SS_PIN = 25;  // etiket okuyucu
+constexpr byte RFID_RST_PIN = 16;
+constexpr byte USER_SS_PIN = 5;       // kart okuyucu
+constexpr byte EQUIPMENT_SS_PIN = 4;  // etiket okuyucu
 constexpr byte HX_DT_PIN = 32, HX_SCK_PIN = 33;
-constexpr byte REED_PIN = 14;          // diğer ucu GND; mıknatıs yanındayken (kapalı) LOW
-constexpr byte BUZZER_PIN = 4;         // aktif buzzer
+constexpr byte REED_PIN = 27;          // diğer ucu GND; mıknatıs yanındayken (kapalı) LOW
+constexpr byte BUZZER_PIN = 26;         // aktif buzzer
 constexpr byte SDA_PIN = 21, SCL_PIN = 22;  // VL53L0X ve MPU6050
 
 // --- Ayarlar ---
@@ -57,9 +58,9 @@ unsigned long lastSend = 0, lastAttempt = 0, lastImpact = 0;
 
 void beep(int count, int ms = 100) {
   for (int i = 0; i < count; i++) {
-    digitalWrite(BUZZER_PIN, HIGH);
-    delay(ms);
     digitalWrite(BUZZER_PIN, LOW);
+    delay(ms);
+    digitalWrite(BUZZER_PIN, HIGH);
     delay(ms);
   }
 }
@@ -83,17 +84,33 @@ int post(const char *path, const String &body, String &reply) {
 
 bool sendReading(bool impact = false) {
   lastAttempt = millis();
-  if (scaleFactor == 0 || !scale.wait_ready_timeout(1000)) {
+  if (scaleFactor == 0 || !scale.wait_ready_timeout(250)) {
     Serial.println("Terazi hazır değil ya da kalibre edilmemiş (d, sonra k <gram>).");
     return false;
   }
-  float grams = (scale.read_average(8) - scaleOffset) / scaleFactor;
+  float total = 0, lowG = INFINITY, highG = -INFINITY;
+  for (byte i = 0; i < 8; ++i) {
+    if (!scale.wait_ready_timeout(500)) return false;
+    float sample = (scale.read() - scaleOffset) / scaleFactor;
+    lowG = min(lowG, sample);
+    highG = max(highG, sample);
+    total += sample;
+  }
+  float grams = total / 8;
+  // Boş kefede küçük sıfır kaymasını tolere et. Kararsız kapanışı yeniden ölç.
+  if (!std::isfinite(grams) || grams < -2 || (!doorOpen && highG - lowG > 5)) {
+    Serial.println("Terazi kararsız veya dara hatalı. Ölçüm gönderilmedi.");
+    return false;
+  }
+  if (readDoorOpen() != doorOpen) return false;
+  if (grams < 0) grams = 0;
+  Serial.printf("Terazi: %.1f g\n", grams);
 
   String distance = "null";
   if (tofReady) {
     VL53L0X_RangingMeasurementData_t m;
     tof.rangingTest(&m, false);
-    if (m.RangeStatus != 4) distance = String(m.RangeMilliMeter);
+    if (m.RangeStatus == 0) distance = String(m.RangeMilliMeter);
   }
 
   auto body = [&](bool open) {
@@ -127,7 +144,7 @@ void checkWeight() {
   streak = 0;
   overWeight = over;
   alarmOn = over;             // sunucuya ulaşılamasa da buzzer güncel kalır
-  if (over) digitalWrite(BUZZER_PIN, HIGH);  // gönderim saniyeler sürebilir: önce ses
+  digitalWrite(BUZZER_PIN, over ? LOW : HIGH);  // gönderim saniyeler sürebilir: önce ses
   sendPending = !sendReading();  // uyarı kaydı 20 sn beklemeden oluşsun
 }
 
@@ -151,6 +168,44 @@ void sendScan(const char *field, const String &uid) {
   else beep(3);  // reddedildi ya da sunucuya ulaşılamadı
 }
 
+// Burak'ın iki anteni sırayla çalıştıran testinden uyarlandı.
+void pollReaders() {
+  static byte active = 0;
+  static unsigned long since = 0;
+  static String present[2];
+  static byte misses[2] = {};
+  if (millis() - since < 40) return;
+  MFRC522 *readers[] = {&userReader, &equipmentReader};
+  const byte slot = active;
+  String uid = readUid(*readers[slot]);
+  readers[slot]->PCD_AntennaOff();
+  active = 1 - active;
+  readers[active]->PCD_AntennaOn();
+  since = millis();
+  if (!uid.length()) {
+    // Ağ beklemesi tek başına kartın çekildiği anlamına gelmez.
+    if (present[slot].length() && ++misses[slot] >= 6) present[slot] = "";
+    return;
+  }
+  misses[slot] = 0;
+  if (uid == present[slot]) return;
+  present[slot] = uid;
+  Serial.printf("RFID %d UID %s\n", slot + 1, uid.c_str());
+  if (slot == 0 ? doorOpen : !doorOpen) {
+    Serial.println(slot ? "Etiket için kapağı açın." : "Kart için kapağı kapatın.");
+    return;
+  }
+  // Oturum için güncel kapalı ölçüm, etiket için doğrulanmış açık kapak gerekir.
+  if (!slot || openUnreported) {
+    sendPending = !sendReading();
+    if (sendPending) {
+      Serial.println("Ölçüm iletilemedi. Kartı çekip yeniden okutun.");
+      return;
+    }
+  }
+  sendScan(slot ? "rfid_tag" : "card_uid", uid);
+}
+
 void checkDoor() {
   if (readDoorOpen() == doorOpen) return;
   delay(DOOR_DEBOUNCE_MS);
@@ -160,6 +215,7 @@ void checkDoor() {
     if (readDoorOpen()) return;  // yeniden açıldı
   }
   doorOpen = !doorOpen;
+  Serial.println(doorOpen ? "Kapak ACIK" : "Kapak KAPALI");
   if (doorOpen) openUnreported = true;
   sendPending = !sendReading();
 }
@@ -189,8 +245,13 @@ void handleSerial() {
   if (!Serial.available()) return;
   String line = Serial.readStringUntil('\n');
   line.trim();
+  if (line == "T" || line == "t") { digitalWrite(BUZZER_PIN, LOW); delay(1000); digitalWrite(BUZZER_PIN, HIGH); return; }
+  if (line == "0") { digitalWrite(BUZZER_PIN, HIGH); return; }
   if (!scale.wait_ready_timeout(1000)) {
     Serial.println("HX711 cevap vermiyor, bağlantıyı kontrol edin.");
+  } else if (line == "w") {
+    if (scaleFactor == 0) Serial.println("Önce d ve k <gram> ile kalibre edin.");
+    else Serial.printf("Terazi: %.1f g\n", (scale.read_average(8) - scaleOffset) / scaleFactor);
   } else if (line == "d") {
     scaleOffset = scale.read_average(20);
     prefs.putLong("offset", scaleOffset);
@@ -210,7 +271,9 @@ void handleSerial() {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTimeout(150);
   pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, HIGH);
   pinMode(REED_PIN, INPUT_PULLUP);
 
   // Dara her açılışta alınmaz: kefede ekipman varken sıfırlanmamalı.
@@ -231,7 +294,12 @@ void setup() {
   digitalWrite(EQUIPMENT_SS_PIN, HIGH);
   SPI.begin(SCK_PIN, MISO_PIN, MOSI_PIN);
   userReader.PCD_Init();
+  userReader.PCD_DumpVersionToSerial();
+  userReader.PCD_AntennaOff();
   equipmentReader.PCD_Init();
+  equipmentReader.PCD_DumpVersionToSerial();
+  equipmentReader.PCD_AntennaOff();
+  userReader.PCD_AntennaOn();
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -244,6 +312,7 @@ void setup() {
   Serial.println(WiFi.status() == WL_CONNECTED ? " bağlandı." : " bağlanamadı, denemeye devam edilecek.");
 
   doorOpen = readDoorOpen();
+  Serial.println(doorOpen ? "Kapak ACIK" : "Kapak KAPALI");
   beep(1);
 }
 
@@ -252,15 +321,7 @@ void loop() {
   checkDoor();
   checkWeight();
 
-  String card = readUid(userReader);
-  if (card.length()) {
-    // Sunucu bu andaki ağırlığı "önceki ağırlık" sayar: önce taze ölçüm gönderilir.
-    sendPending = !sendReading();
-    sendScan("card_uid", card);
-  }
-
-  String tag = readUid(equipmentReader);
-  if (tag.length()) sendScan("rfid_tag", tag);
+  pollReaders();
 
   if (mpuReady && millis() - lastImpact > IMPACT_COOLDOWN_MS &&
       fabs(accelMagnitude() - 1.0) > IMPACT_LIMIT_G) {
